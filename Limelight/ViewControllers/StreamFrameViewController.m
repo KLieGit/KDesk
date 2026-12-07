@@ -30,6 +30,128 @@
 - (id)initWithRefreshRate:(float)arg1 videoDynamicRange:(int)arg2;
 @end
 
+#if !TARGET_OS_TV
+// Radial menu shown by swiping from the right edge (AnyDesk-style): keep the
+// finger down, slide onto a bubble, release to pick it.
+@interface MLRadialMenu : UIView
+- (instancetype)initWithSymbols:(NSArray<NSString *> *)symbols titles:(NSArray<NSString *> *)titles;
+- (void)showAt:(CGPoint)origin;
+- (void)trackTouch:(CGPoint)p;
+- (NSInteger)finish; // hides the menu, returns the picked index or -1
+@end
+
+@implementation MLRadialMenu {
+    NSArray<UIView *> *_bubbles;
+    NSArray<NSString *> *_titles;
+    UILabel *_titleLabel;
+    UISelectionFeedbackGenerator *_haptic;
+    NSInteger _selected;
+}
+
+- (instancetype)initWithSymbols:(NSArray<NSString *> *)symbols titles:(NSArray<NSString *> *)titles {
+    self = [super initWithFrame:CGRectZero];
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    _titles = titles;
+    _selected = -1;
+    _haptic = [[UISelectionFeedbackGenerator alloc] init];
+
+    NSMutableArray<UIView *> *bubbles = [NSMutableArray array];
+    for (NSString *symbol in symbols) {
+        UIView *bubble = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
+        bubble.backgroundColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
+        bubble.layer.cornerRadius = 28;
+        bubble.layer.borderColor = [UIColor whiteColor].CGColor;
+        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
+        icon.tintColor = [UIColor whiteColor];
+        icon.contentMode = UIViewContentModeScaleAspectFit;
+        icon.frame = CGRectInset(bubble.bounds, 14, 14);
+        [bubble addSubview:icon];
+        [self addSubview:bubble];
+        [bubbles addObject:bubble];
+    }
+    _bubbles = bubbles;
+
+    _titleLabel = [[UILabel alloc] init];
+    _titleLabel.backgroundColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
+    _titleLabel.textColor = [UIColor whiteColor];
+    _titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightMedium];
+    _titleLabel.textAlignment = NSTextAlignmentCenter;
+    _titleLabel.layer.cornerRadius = 12;
+    _titleLabel.clipsToBounds = YES;
+    _titleLabel.hidden = YES;
+    [self addSubview:_titleLabel];
+    return self;
+}
+
+- (void)showAt:(CGPoint)origin {
+    CGRect bounds = self.superview.bounds;
+    self.frame = bounds;
+    const CGFloat radius = 120.0;
+    const CGFloat maxAngle = 70.0 * M_PI / 180.0;
+    CGFloat cx = bounds.size.width - 36;
+    CGFloat margin = radius * sin(maxAngle) + 40;
+    CGFloat cy = MIN(MAX(origin.y, margin), bounds.size.height - margin);
+    NSInteger n = _bubbles.count;
+    for (NSInteger i = 0; i < n; i++) {
+        CGFloat t = n > 1 ? (i - (n - 1) / 2.0) / ((n - 1) / 2.0) : 0; // -1...1
+        CGFloat angle = t * maxAngle;
+        _bubbles[i].center = CGPointMake(cx - radius * cos(angle), cy + radius * sin(angle));
+    }
+    [_haptic prepare];
+}
+
+- (void)trackTouch:(CGPoint)p {
+    NSInteger found = -1;
+    CGFloat best = 50.0; // finger must be within 50pt of a bubble center
+    for (NSInteger i = 0; i < (NSInteger)_bubbles.count; i++) {
+        CGPoint c = _bubbles[i].center;
+        CGFloat d = hypot(p.x - c.x, p.y - c.y);
+        if (d < best) {
+            best = d;
+            found = i;
+        }
+    }
+    if (found == _selected) {
+        return;
+    }
+    _selected = found;
+    [_haptic selectionChanged];
+    [UIView animateWithDuration:0.12 animations:^{
+        for (NSInteger i = 0; i < (NSInteger)self->_bubbles.count; i++) {
+            UIView *b = self->_bubbles[i];
+            b.transform = (i == self->_selected) ? CGAffineTransformMakeScale(1.3, 1.3) : CGAffineTransformIdentity;
+            b.layer.borderWidth = (i == self->_selected) ? 4 : 0;
+        }
+    }];
+    if (_selected >= 0) {
+        _titleLabel.text = [NSString stringWithFormat:@"  %@  ", _titles[_selected]];
+        [_titleLabel sizeToFit];
+        CGRect f = _titleLabel.frame;
+        f.size.height = 40;
+        f.origin.x = (self.bounds.size.width - f.size.width) / 2;
+        f.origin.y = 30;
+        _titleLabel.frame = f;
+        _titleLabel.hidden = NO;
+    } else {
+        _titleLabel.hidden = YES;
+    }
+}
+
+- (NSInteger)finish {
+    NSInteger picked = _selected;
+    _selected = -1;
+    [self removeFromSuperview];
+    for (UIView *b in _bubbles) {
+        b.transform = CGAffineTransformIdentity;
+        b.layer.borderWidth = 0;
+    }
+    _titleLabel.hidden = YES;
+    return picked;
+}
+@end
+#endif
+
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
     StreamManager *_streamMan;
@@ -50,6 +172,10 @@
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    UIScreenEdgePanGestureRecognizer *_menuSwipeRecognizer;
+    MLRadialMenu *_radialMenu;
+    UIPanGestureRecognizer *_keyboardPanRecognizer;
+    CGFloat _keyboardMaxShift;
 #endif
 }
 
@@ -135,6 +261,21 @@
     _exitSwipeRecognizer.delaysTouchesEnded = NO;
     
     [self.view addGestureRecognizer:_exitSwipeRecognizer];
+
+    _menuSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(menuSwiped:)];
+    _menuSwipeRecognizer.edges = UIRectEdgeRight;
+    _menuSwipeRecognizer.delaysTouchesBegan = NO;
+    _menuSwipeRecognizer.delaysTouchesEnded = NO;
+
+    [self.view addGestureRecognizer:_menuSwipeRecognizer];
+
+    // Only enabled while the keyboard is open (see keyboardWillChangeFrame:)
+    _keyboardPanRecognizer = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(keyboardPanned:)];
+    _keyboardPanRecognizer.minimumNumberOfTouches = 2;
+    _keyboardPanRecognizer.maximumNumberOfTouches = 2;
+    _keyboardPanRecognizer.enabled = NO;
+
+    [self.view addGestureRecognizer:_keyboardPanRecognizer];
 #endif
     
     _tipLabel = [[UILabel alloc] init];
@@ -172,17 +313,11 @@
                                                  name: UIApplicationDidEnterBackgroundNotification
                                                object: nil];
 
-#if 0
-    // FIXME: This doesn't work reliably on iPad for some reason. Showing and hiding the keyboard
-    // several times in a row will not correctly restore the state of the UIScrollView.
+#if !TARGET_OS_TV
+    // Keep the whole PC screen visible above the on-screen keyboard
     [[NSNotificationCenter defaultCenter] addObserver: self
-                                             selector: @selector(keyboardWillShow:)
-                                                 name: UIKeyboardWillShowNotification
-                                               object: nil];
-    
-    [[NSNotificationCenter defaultCenter] addObserver: self
-                                             selector: @selector(keyboardWillHide:)
-                                                 name: UIKeyboardWillHideNotification
+                                             selector: @selector(keyboardWillChangeFrame:)
+                                                 name: UIKeyboardWillChangeFrameNotification
                                                object: nil];
 #endif
     
@@ -229,27 +364,35 @@
     }
 }
 
-#if 0
-- (void)keyboardWillShow:(NSNotification *)notification {
-    _keyboardSize = [[[notification userInfo] objectForKey:UIKeyboardFrameBeginUserInfoKey] CGRectValue].size;
+#if !TARGET_OS_TV
+// Keyboard shown: the stream keeps its size and slides up so the bottom of the PC
+// screen sits above the keyboard. A two-finger drag then slides it (like AnyDesk).
+- (void)keyboardWillChangeFrame:(NSNotification *)notification {
+    CGRect end = [[notification.userInfo objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGFloat height = self.view.bounds.size.height;
+    CGFloat keyboardHeight = MAX(0, height - [self.view convertRect:end fromView:nil].origin.y);
 
-    [UIView animateWithDuration:0.3 animations:^{
-        CGRect frame = self->_scrollView.frame;
-        frame.size.height -= self->_keyboardSize.height;
-        self->_scrollView.frame = frame;
+    // Only slide as far as needed to uncover the bottom of the video (it's letterboxed in portrait)
+    CGFloat videoHeight = MIN(height, self.view.bounds.size.width * self.streamConfig.height / self.streamConfig.width);
+    CGFloat videoBottom = (height + videoHeight) / 2;
+    _keyboardMaxShift = keyboardHeight > 0 ? MAX(0, MIN(keyboardHeight, videoBottom - (height - keyboardHeight))) : 0;
+
+    _keyboardPanRecognizer.enabled = _keyboardMaxShift > 0;
+    _scrollView.scrollEnabled = _keyboardMaxShift == 0; // its two-finger pan would steal ours
+
+    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
+    CGAffineTransform t = CGAffineTransformMakeTranslation(0, -_keyboardMaxShift);
+    NSTimeInterval duration = [[notification.userInfo objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+    [UIView animateWithDuration:duration animations:^{
+        content.transform = t;
     }];
 }
 
--(void)keyboardWillHide:(NSNotification *)notification {
-    // NOTE: UIKeyboardFrameEndUserInfoKey returns a different keyboard size
-    // than UIKeyboardFrameBeginUserInfoKey, so it's unsuitable for use here
-    // to undo the changes made by keyboardWillShow.
-    
-    [UIView animateWithDuration:0.3 animations:^{
-        CGRect frame = self->_scrollView.frame;
-        frame.size.height += self->_keyboardSize.height;
-        self->_scrollView.frame = frame;
-    }];
+- (void)keyboardPanned:(UIPanGestureRecognizer *)gesture {
+    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
+    CGFloat y = content.transform.ty + [gesture translationInView:self.view].y;
+    content.transform = CGAffineTransformMakeTranslation(0, MAX(-_keyboardMaxShift, MIN(0, y)));
+    [gesture setTranslation:CGPointZero inView:self.view];
 }
 #endif
 
@@ -363,9 +506,109 @@
 
 - (void)edgeSwiped {
     Log(LOG_I, @"User swiped to end stream");
-    
+
     [self returnToMainFrame];
 }
+
+#if !TARGET_OS_TV
+// Right-edge swipe: show the radial menu, track the finger, run the item under it on release.
+- (void)menuSwiped:(UIScreenEdgePanGestureRecognizer *)gesture {
+    CGPoint p = [gesture locationInView:self.view];
+    switch (gesture.state) {
+        case UIGestureRecognizerStateBegan:
+            if (_radialMenu == nil) {
+                _radialMenu = [[MLRadialMenu alloc] initWithSymbols:@[@"gearshape", @"display", @"keyboard", @"bolt.fill", @"xmark"]
+                                                             titles:@[@"Paramètres de session", @"Sélectionner le moniteur distant", @"Clavier", @"Actions", @"Fermer la session"]];
+            }
+            [self.view addSubview:_radialMenu];
+            [_radialMenu showAt:p];
+            break;
+        case UIGestureRecognizerStateChanged:
+            [_radialMenu trackTouch:p];
+            break;
+        case UIGestureRecognizerStateEnded:
+            [self runMenuItem:[_radialMenu finish]];
+            break;
+        default: // cancelled / failed
+            [_radialMenu finish];
+            break;
+    }
+}
+
+- (void)runMenuItem:(NSInteger)index {
+    switch (index) {
+        case 0: [self showSessionSettings]; break;
+        case 1: [self showMonitorPicker]; break;
+        case 2: [_streamView toggleKeyboard]; break;
+        case 3: [self showActions]; break;
+        case 4: [self returnToMainFrame]; break;
+        default: break; // released on nothing: menu just closes
+    }
+}
+
+- (UIAlertController *)makeSheetWithTitle:(NSString *)title {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    sheet.popoverPresentationController.sourceView = self.view; // required on iPad
+    sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width - 40, self.view.bounds.size.height / 2, 1, 1);
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
+    return sheet;
+}
+
+- (void)showSessionSettings {
+    UIAlertController *sheet = [self makeSheetWithTitle:@"Paramètres de session"];
+    NSString *statsTitle = (_statsUpdateTimer != nil) ? @"Masquer les statistiques" : @"Afficher les statistiques";
+    [sheet addAction:[UIAlertAction actionWithTitle:statsTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [self toggleStatsOverlay];
+    }]];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)toggleStatsOverlay {
+    if (_statsUpdateTimer != nil) {
+        [_statsUpdateTimer invalidate];
+        _statsUpdateTimer = nil;
+        [self updateOverlayText:nil];
+    } else {
+        _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1.0f
+                                                             target:self
+                                                           selector:@selector(updateStatsOverlay)
+                                                           userInfo:nil
+                                                            repeats:YES];
+    }
+}
+
+- (void)showActions {
+    // Windows virtual-key codes: Ctrl A2, Shift A0, Alt A4, Win 5B, Esc 1B, Tab 09, F4 73, D 44, L 4C
+    NSArray *items = @[
+        @[@"Gestionnaire des tâches (Ctrl+Maj+Échap)", @[@0xA2, @0xA0, @0x1B]],
+        @[@"Changer de fenêtre (Alt+Tab)",              @[@0xA4, @0x09]],
+        @[@"Menu Démarrer (Win)",                        @[@0x5B]],
+        @[@"Afficher le bureau (Win+D)",                 @[@0x5B, @0x44]],
+        @[@"Verrouiller la session (Win+L)",             @[@0x5B, @0x4C]],
+        @[@"Fermer la fenêtre (Alt+F4)",                 @[@0xA4, @0x73]],
+    ];
+    UIAlertController *sheet = [self makeSheetWithTitle:@"Actions"];
+    for (NSArray *item in items) {
+        [sheet addAction:[UIAlertAction actionWithTitle:item[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [self->_streamView sendKeyCombo:item[1]];
+        }]];
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)showMonitorPicker {
+    // Sunshine's built-in shortcut Ctrl+Alt+Shift+F(n) switches the captured display
+    // without dropping the stream (F1 = first display).
+    // ponytail: the protocol doesn't tell us how many screens the PC has, so offer 3
+    UIAlertController *sheet = [self makeSheetWithTitle:@"Moniteur distant"];
+    for (int i = 0; i < 3; i++) {
+        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Écran %d", i + 1] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [self->_streamView sendKeyCombo:@[@0xA2, @0xA4, @0xA0, @(0x70 + i)]];
+        }]];
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+#endif
 
 - (void) connectionStarted {
     Log(LOG_I, @"Connection started");
