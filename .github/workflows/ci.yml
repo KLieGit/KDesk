@@ -21,12 +21,19 @@ jobs:
         with:
           submodules: recursive
 
+      # Not fatal: the runner image may already ship it (the download then exits 70)
       - name: Download iOS platform
-        run: xcodebuild -downloadPlatform iOS
+        run: xcodebuild -downloadPlatform iOS || echo "::warning::iOS platform download failed, trying the preinstalled one"
 
       # Unsigned on purpose: SideStore signs it on the phone
       - name: Build app
-        run: xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+        shell: bash
+        run: |
+          xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log
+      # Surfaces compile errors on the run page, readable without opening the logs
+      - name: Report errors
+        if: failure()
+        run: grep -E "error:|error :|not installed|requires" build.log | sort -u | head -10 | sed 's/^/::error::/'
 
       - name: Package IPA
         run: |
