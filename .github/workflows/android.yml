@@ -1,7 +1,10 @@
-name: APK
+name: Android APK
 
 on:
   push:
+    branches: ['**']
+    tags: ['android-v*']
+    paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:
@@ -15,8 +18,11 @@ jobs:
   apk:
     name: Build APK
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
     permissions:
-      contents: write # to attach the APK to a release on kdesk-v* tags
+      contents: write # to attach the APK to a release on android-v* tags
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -66,11 +72,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KDesk
-          path: KDesk.apk
+          path: android/KDesk.apk
           if-no-files-found: error
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/kdesk-v')
+        if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" KDesk.apk --title "KDesk ${GITHUB_REF_NAME#kdesk-v}" --notes "APK à installer sur le téléphone."
+        run: gh release create "$GITHUB_REF_NAME" KDesk.apk --title "KDesk Android ${GITHUB_REF_NAME#android-v}" --notes "APK à installer sur le téléphone."

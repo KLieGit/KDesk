@@ -13,7 +13,7 @@ const changes = execSync("git status --porcelain --untracked-files=all", { cwd: 
 if (!changes.length) process.exit(0);
 
 try {
-  execSync(process.env.HOOK_TEST_CMD || "sh tests/run.sh", { cwd: racine, encoding: "utf8", stdio: "pipe" });
+  execSync(process.env.HOOK_TEST_CMD || "sh android/tests/run.sh", { cwd: racine, encoding: "utf8", stdio: "pipe" });
 } catch (e) {
   const sortie = ((e.stdout || "") + (e.stderr || "")).trim().split("\n").slice(-40).join("\n");
   if (entree.stop_hook_active) {

@@ -4,3 +4,6 @@
 [submodule "X1Kit"]
 	path = X1Kit
 	url = https://github.com/cgutman/X1Kit.git
+[submodule "android/app/src/main/jni/moonlight-core/moonlight-common-c"]
+	path = android/app/src/main/jni/moonlight-core/moonlight-common-c
+	url = https://github.com/moonlight-stream/moonlight-common-c.git

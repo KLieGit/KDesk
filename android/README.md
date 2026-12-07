@@ -1,10 +1,10 @@
 # KDesk (Android)
 
-KDesk est un fork personnel de [Moonlight Android](https://github.com/moonlight-stream/moonlight-android) (GPLv3), pour piloter un PC Windows sous [Sunshine](https://github.com/LizardByte/Sunshine) comme avec AnyDesk. Version iPhone : [Moonlight-anydesk](https://github.com/KLieGit/Moonlight-anydesk).
+KDesk est un fork personnel de [Moonlight Android](https://github.com/moonlight-stream/moonlight-android) (GPLv3), pour piloter un PC Windows sous [Sunshine](https://github.com/LizardByte/Sunshine) comme avec AnyDesk. La version iPhone est à la racine du dépôt.
 
 Ajouts : menu rond au glissement depuis le bord droit, touches spéciales au-dessus du clavier, changement d’écran du PC, actions Windows, manette à l’écran activable en session, nouvel accueil et nouveaux réglages.
 
-APK : onglet *Releases*. Tests rapides : `sh tests/run.sh` (après un clone : `git config core.hooksPath .githooks`).
+APK : onglet *Releases* (`android-vX.Y.Z`). Tests rapides : `sh android/tests/run.sh` (après un clone : `git config core.hooksPath .githooks`).
 
 ---
 
