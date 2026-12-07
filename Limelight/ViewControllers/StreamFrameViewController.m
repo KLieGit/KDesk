@@ -915,6 +915,11 @@ static const CGFloat MLSubRingRadius = 156;
 - (void) videoContentShown {
     [_spinner stopAnimating];
     [self.view setBackgroundColor:[UIColor blackColor]];
+
+    // Start with the pointer in the middle of the streamed screen (the PC's main one by default):
+    // absolute positions are relative to that screen, so a pointer left on another monitor comes back
+    LiSendMousePositionEvent(self.streamConfig.width / 2, self.streamConfig.height / 2,
+                             self.streamConfig.width, self.streamConfig.height);
 }
 
 - (void)didReceiveMemoryWarning
