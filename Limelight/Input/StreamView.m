@@ -23,7 +23,14 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     KeyboardInputField* keyInputField;
     BOOL isInputingText;
     NSMutableSet* keysDown;
-    
+
+    // "+" mode: modifiers are queued, the next other key sends them all at once
+    BOOL comboMode;
+    NSMutableArray<NSNumber *> *comboKeys;
+    UIButton *comboButton;
+    UILabel *comboLabel;
+    NSMutableArray<UIButton *> *panelKeys;
+
     float streamAspectRatio;
     
     // iOS 13.4 mouse support
@@ -55,6 +62,8 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     TemporarySettings* settings = [[[DataManager alloc] init] getSettings];
     
     keysDown = [[NSMutableSet alloc] init];
+    comboKeys = [[NSMutableArray alloc] init];
+    panelKeys = [[NSMutableArray alloc] init];
     keyInputField = [[KeyboardInputField alloc] initWithFrame:CGRectZero];
     [keyInputField setKeyboardType:UIKeyboardTypeDefault];
     [keyInputField setAutocorrectionType:UITextAutocorrectionTypeNo];
@@ -411,11 +420,20 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 - (UIView *)keyboardBar {
     UIInputView *bar = [[UIInputView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 34)
                                            inputViewStyle:UIInputViewStyleKeyboard];
+    comboMode = NO;
+    [comboKeys removeAllObjects];
+    comboButton = [self barButtonWithSymbol:@"plus.circle" action:@selector(toggleCombo)];
+    comboButton.layer.cornerRadius = 8;
+    comboLabel = [[UILabel alloc] init];
+    comboLabel.font = [UIFont systemFontOfSize:15];
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[
         [self barButtonWithSymbol:@"command" action:@selector(toggleSpecialKeys)],
+        comboButton,
+        comboLabel,
         [[UIView alloc] init], // spacer
         [self barButtonWithSymbol:@"keyboard.chevron.compact.down" action:@selector(toggleKeyboard)],
     ]];
+    row.spacing = 6;
     row.translatesAutoresizingMaskIntoConstraints = NO;
     [bar addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
@@ -448,6 +466,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     grid.axis = UILayoutConstraintAxisVertical;
     grid.distribution = UIStackViewDistributionFillEqually;
     grid.spacing = 5;
+    [panelKeys removeAllObjects];
     for (NSArray *keys in rows) {
         UIStackView *row = [[UIStackView alloc] init];
         row.distribution = UIStackViewDistributionFillEqually;
@@ -464,6 +483,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
             [self colorKey:button];
             [button addTarget:self action:@selector(specialKeyTapped:) forControlEvents:UIControlEventTouchUpInside];
             [row addArrangedSubview:button];
+            [panelKeys addObject:button];
         }
         [grid addArrangedSubview:row];
     }
@@ -479,15 +499,66 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 }
 
 - (void)colorKey:(UIButton *)button {
-    button.backgroundColor = [keysDown containsObject:@(button.tag)] ? [UIColor systemRedColor]
-                                                                     : [UIColor secondarySystemBackgroundColor];
+    BOOL active = [keysDown containsObject:@(button.tag)] || [comboKeys containsObject:@(button.tag)];
+    button.backgroundColor = active ? [UIColor systemRedColor] : [UIColor secondarySystemBackgroundColor];
 }
 
-// Shift, Ctrl, Alt, Win and AltGr stay held until tapped again (or the keyboard closes)
+// Shows the "+" state: lit button, queued keys listed next to it
+- (void)refreshCombo {
+    NSDictionary<NSNumber *, NSString *> *names = @{@0xA0: @"Maj", @0xA2: @"Ctrl", @0xA4: @"Alt", @0xA5: @"AltGr", @0x5B: @"Win"};
+    NSMutableArray<NSString *> *queued = [NSMutableArray array];
+    for (NSNumber *key in comboKeys) {
+        [queued addObject:names[key]];
+    }
+    comboLabel.text = [queued componentsJoinedByString:@" + "];
+    comboButton.backgroundColor = comboMode ? [UIColor systemGrayColor] : [UIColor clearColor];
+    for (UIButton *button in panelKeys) {
+        [self colorKey:button];
+    }
+}
+
+- (void)toggleCombo {
+    comboMode = !comboMode;
+    [comboKeys removeAllObjects];
+    [self refreshCombo];
+}
+
+// Sends the queued modifiers around `keyCode`, then turns "+" off
+- (void)sendComboEndingWith:(short)keyCode flags:(char)flags {
+    NSArray<NSNumber *> *modifiers = [comboKeys copy];
+    comboMode = NO;
+    [comboKeys removeAllObjects];
+    [self refreshCombo];
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        for (NSNumber *k in modifiers) {
+            LiSendKeyboardEvent([k shortValue], KEY_ACTION_DOWN, 0);
+            usleep(30 * 1000);
+        }
+        LiSendKeyboardEvent2(keyCode, KEY_ACTION_DOWN, 0, flags);
+        usleep(50 * 1000);
+        LiSendKeyboardEvent2(keyCode, KEY_ACTION_UP, 0, flags);
+        for (NSNumber *k in [modifiers reverseObjectEnumerator]) {
+            LiSendKeyboardEvent([k shortValue], KEY_ACTION_UP, 0);
+            usleep(30 * 1000);
+        }
+    });
+}
+
+// With "+": queue modifiers until another key. Without: modifiers stay held
+// until tapped again (e.g. Ctrl+click), other keys are sent right away.
 - (void)specialKeyTapped:(UIButton *)sender {
     short keyCode = (short)sender.tag;
     BOOL isModifier = keyCode == 0xA0 || keyCode == 0xA2 || keyCode == 0xA4 || keyCode == 0xA5 || keyCode == 0x5B;
-    if (!isModifier) {
+    if (comboMode && isModifier) {
+        if ([comboKeys containsObject:@(keyCode)]) {
+            [comboKeys removeObject:@(keyCode)];
+        } else {
+            [comboKeys addObject:@(keyCode)];
+        }
+        [self refreshCombo];
+    } else if (comboMode) {
+        [self sendComboEndingWith:keyCode flags:0];
+    } else if (!isModifier) {
         [self sendKeyCombo:@[@(keyCode)]];
     } else if ([keysDown containsObject:@(keyCode)]) {
         LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
@@ -826,6 +897,12 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
     // This method is called when the "Return" key is pressed.
+#if !TARGET_OS_TV
+    if (comboMode) {
+        [self sendComboEndingWith:0x0d flags:0];
+        return NO;
+    }
+#endif
     LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
     usleep(50 * 1000);
     LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
@@ -841,6 +918,23 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)onKeyboardPressed:(UITextField *)textField {
     NSString* inputText = textField.text;
+#if !TARGET_OS_TV
+    if (comboMode) {
+        // Empty text means backspace. Lowercased so an auto-capital doesn't add Shift (Ctrl+Z, not Ctrl+Shift+Z)
+        short keyCode = 0x08;
+        char flags = 0;
+        if (inputText.length > 1) {
+            unichar c = [[inputText lowercaseString] characterAtIndex:1];
+            keyCode = [KeyboardSupport translateKeyEvent:c withModifierFlags:0].keycode;
+            flags = SS_KBE_FLAG_NON_NORMALIZED; // let the host apply its own layout (AZERTY)
+        }
+        if (keyCode != 0) {
+            [self sendComboEndingWith:keyCode flags:flags];
+            textField.text = @"0";
+            return;
+        }
+    }
+#endif
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
         // If the text became empty, we know the user pressed the backspace key.
         if ([inputText isEqual:@""]) {
