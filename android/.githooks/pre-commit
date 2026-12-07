@@ -1,0 +1,8 @@
+#!/bin/sh
+# Refuse le commit si les tests sont rouges. Activer : git config core.hooksPath .githooks
+out=$(sh tests/run.sh 2>&1) || {
+  printf '%s\n' "$out" | tail -30
+  echo
+  echo "Commit refusé : les tests sont rouges. (En urgence seulement : git commit --no-verify)"
+  exit 1
+}
