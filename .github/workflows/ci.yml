@@ -39,11 +39,11 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/*.app Payload/
-          zip -qry Moonlight-AnyDesk.ipa Payload
+          zip -qry KDesk.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Moonlight-AnyDesk
-          path: Moonlight-AnyDesk.ipa
+          name: KDesk
+          path: KDesk.ipa
           if-no-files-found: error
