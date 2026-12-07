@@ -54,7 +54,8 @@ class KDeskOverlay {
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
 
     // Right-edge swipe
-    private MotionEvent edgeDown;
+    private boolean fromEdge;
+    private float edgeX, edgeY;
     private RadialMenuView menu;
     private boolean swallowGesture;
 
@@ -117,16 +118,13 @@ class KDeskOverlay {
         float[] at = inRoot(event, 0);
 
         if (action == MotionEvent.ACTION_DOWN) {
-            dropEdgeDown();
             closeMenu();
             swallowGesture = false;
             panning = false;
             panStartY = Float.NaN;
-            if (at[0] >= root.getWidth() - px(EDGE_DP) && !onKeyboardArea(at[1])) {
-                // Hold the touch back until we know whether it is a swipe
-                edgeDown = MotionEvent.obtain(event);
-                return true;
-            }
+            fromEdge = at[0] >= root.getWidth() - px(EDGE_DP) && !onKeyboardArea(at[1]);
+            edgeX = at[0];
+            edgeY = at[1];
             return next.deliver(event);
         }
 
@@ -146,21 +144,16 @@ class KDeskOverlay {
             return true;
         }
 
-        if (edgeDown != null) {
-            float inwards = edgeDown.getX() - event.getX();
-            float sideways = Math.abs(event.getY() - edgeDown.getY());
-            if (action == MotionEvent.ACTION_MOVE && inwards > slop && inwards > sideways) {
-                dropEdgeDown();
+        if (fromEdge && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+            float inwards = edgeX - at[0];
+            if (inwards > slop && inwards > Math.abs(at[1] - edgeY)) {
+                fromEdge = false;
+                cancel(event, next);
                 openMenu(at[1]);
                 return true;
             }
-            if (action == MotionEvent.ACTION_MOVE && inwards <= slop && sideways <= slop) {
-                return true;
-            }
-            // Not a swipe after all: deliver the touch we held back
-            next.deliver(edgeDown);
-            dropEdgeDown();
-            return next.deliver(event);
+        } else if (action != MotionEvent.ACTION_MOVE) {
+            fromEdge = false;
         }
 
         if (swallowGesture) {
@@ -175,11 +168,12 @@ class KDeskOverlay {
         return next.deliver(event);
     }
 
-    private void dropEdgeDown() {
-        if (edgeDown != null) {
-            edgeDown.recycle();
-            edgeDown = null;
-        }
+    // Tells the stream to forget the gesture it has been receiving (no click, no scroll)
+    private static void cancel(MotionEvent event, TouchTarget next) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        next.deliver(cancel);
+        cancel.recycle();
     }
 
     private void openMenu(float y) {
@@ -326,29 +320,48 @@ class KDeskOverlay {
         return true;
     }
 
-    // The activity is full screen, so Android never resizes it: we have to follow the keyboard ourselves
+    // The activity is full screen, so Android doesn't resize it for us: we follow the keyboard ourselves
     private void watchKeyboard() {
+        final View decor = game.getWindow().getDecorView();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
+            decor.setOnApplyWindowInsetsListener((v, insets) -> {
                 setImeHeight(insets.getInsets(WindowInsets.Type.ime()).bottom);
                 return v.onApplyWindowInsets(insets);
             });
         } else {
-            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
                 Rect visible = new Rect();
-                root.getWindowVisibleDisplayFrame(visible);
-                int covered = root.getRootView().getHeight() - visible.bottom;
+                decor.getWindowVisibleDisplayFrame(visible);
+                int covered = decor.getHeight() - visible.bottom;
                 setImeHeight(covered > px(100) ? covered : 0);
             });
         }
+        // Some versions do shrink the content: place the bar again when that happens
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t != ob - ot && imeHeight > 0) {
+                v.post(this::layoutKeyboard);
+            }
+        });
+    }
+
+    // How much of the stream's container the phone keyboard hides
+    private int hiddenByIme() {
+        if (imeHeight == 0) {
+            return 0;
+        }
+        int[] origin = new int[2];
+        root.getLocationInWindow(origin);
+        int imeTop = game.getWindow().getDecorView().getHeight() - imeHeight;
+        return Math.max(0, origin[1] + root.getHeight() - imeTop);
     }
 
     private void setImeHeight(int height) {
         if (height == imeHeight) {
             return;
         }
+        boolean appeared = imeHeight == 0;
         imeHeight = height;
-        if (height > 0 && panel != null) {
+        if (appeared && height > 0 && panel != null) {
             panel.setVisibility(View.GONE);
         }
         // Not from inside a layout pass
@@ -366,7 +379,7 @@ class KDeskOverlay {
             keyboard.setVisibility(open ? View.VISIBLE : View.GONE);
             if (open) {
                 FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) keyboard.getLayoutParams();
-                params.bottomMargin = panelShown() ? 0 : imeHeight;
+                params.bottomMargin = panelShown() ? 0 : hiddenByIme();
                 keyboard.setLayoutParams(params);
                 covered = params.bottomMargin + px(BAR_DP) + (panelShown() ? px(PANEL_DP) : 0);
                 bringKeyboardToFront();
@@ -412,11 +425,7 @@ class KDeskOverlay {
         } else if (action == MotionEvent.ACTION_MOVE && !Float.isNaN(panStartY)) {
             if (!panning && Math.abs(y - panStartY) > slop) {
                 panning = true;
-                // Tell the stream to forget this gesture (no scroll, no right click)
-                MotionEvent cancel = MotionEvent.obtain(event);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                next.deliver(cancel);
-                cancel.recycle();
+                cancel(event, next);
             }
             if (panning) {
                 slide(Math.max(-maxShift, Math.min(0, panStartShift + y - panStartY)));
@@ -514,8 +523,8 @@ class KDeskOverlay {
         } else {
             panel.setVisibility(View.VISIBLE);
             inputMethods().hideSoftInputFromWindow(streamView.getWindowToken(), 0);
+            layoutKeyboard();
         }
-        layoutKeyboard();
     }
 
     // The AnyDesk colors
