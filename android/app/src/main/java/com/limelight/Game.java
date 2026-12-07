@@ -2,6 +2,7 @@ package com.limelight;
 
 
 import com.limelight.binding.PlatformBinding;
+import com.limelight.kdesk.Launch;
 import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.KeyboardTranslator;
@@ -308,6 +309,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         appName = Game.this.getIntent().getStringExtra(EXTRA_APP_NAME);
+        // On the desktop the pointer stays on the screen being watched; games keep relative motion
+        if (Launch.isDesktop(appName)) {
+            prefConfig.absoluteMouseMode = true;
+        }
         pcName = Game.this.getIntent().getStringExtra(EXTRA_PC_NAME);
 
         String host = Game.this.getIntent().getStringExtra(EXTRA_HOST);
@@ -566,8 +571,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
         else {
-            // For regular displays, we always request landscape
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+            // KDesk: follow the phone (portrait or landscape), like its rotation setting says
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
         }
     }
 
@@ -1380,6 +1385,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return false;
             }
 
+            if (kdesk != null && kdesk.typesText(event)) {
+                conn.sendUtf8Text(new String(Character.toChars(event.getUnicodeChar())));
+                return true;
+            }
+
             // We'll send it as a raw key event if we have a key mapping, otherwise we'll send it
             // as UTF-8 text (if it's a printable character).
             short translated = keyboardTranslator.translate(event.getKeyCode(), event.getDeviceId());
@@ -1463,6 +1473,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return false;
             }
 
+            if (kdesk != null && kdesk.typesText(event)) {
+                return true;
+            }
+
             short translated = keyboardTranslator.translate(event.getKeyCode(), event.getDeviceId());
             if (translated == 0) {
                 // If we sent this event as UTF-8 on key down, also report that it was handled
@@ -1531,6 +1545,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     void sendKey(short key, byte direction, byte flags) {
         conn.sendKeyboardInput(key, direction, (byte) 0, flags);
+    }
+
+    boolean isMouseConfined() {
+        return prefConfig.absoluteMouseMode;
+    }
+
+    // For this session only
+    void setMouseConfined(boolean confined) {
+        prefConfig.absoluteMouseMode = confined;
     }
 
     boolean isStatsShown() {
@@ -1616,8 +1639,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // For the containing background view, we must subtract the origin
         // of the StreamView to get video-relative coordinates.
         if (view != streamView) {
-            normalizedX -= streamView.getX();
-            normalizedY -= streamView.getY();
+            normalizedX = (normalizedX - streamView.getX()) / streamView.getScaleX();
+            normalizedY = (normalizedY - streamView.getY()) / streamView.getScaleY();
         }
 
         normalizedX = Math.max(normalizedX, 0.0f);
@@ -2066,10 +2089,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // If this is the parent view, we'll offset our coordinates to appear as if they
                 // are relative to the StreamView like our StreamView touch events are.
-                float xOffset, yOffset;
+                float xOffset, yOffset, zoomed = 1.f;
                 if (view != streamView && !prefConfig.touchscreenTrackpad) {
                     xOffset = -streamView.getX();
                     yOffset = -streamView.getY();
+                    zoomed = streamView.getScaleX();
                 }
                 else {
                     xOffset = 0.f;
@@ -2078,8 +2102,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 int actionIndex = event.getActionIndex();
 
-                int eventX = (int)(event.getX(actionIndex) + xOffset);
-                int eventY = (int)(event.getY(actionIndex) + yOffset);
+                int eventX = (int)((event.getX(actionIndex) + xOffset) / zoomed);
+                int eventY = (int)((event.getY(actionIndex) + yOffset) / zoomed);
 
                 // Special handling for 3 finger gesture
                 if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
@@ -2144,8 +2168,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     if (actionIndex == 0 && event.getPointerCount() > 1 && !context.isCancelled()) {
                         // The original secondary touch now becomes primary
                         context.touchDownEvent(
-                                (int)(event.getX(1) + xOffset),
-                                (int)(event.getY(1) + yOffset),
+                                (int)((event.getX(1) + xOffset) / zoomed),
+                                (int)((event.getY(1) + yOffset) / zoomed),
                                 event.getEventTime(), false);
                     }
                     break;
@@ -2159,8 +2183,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             if (aTouchContextMap.getActionIndex() < event.getPointerCount())
                             {
                                 aTouchContextMap.touchMoveEvent(
-                                        (int)(event.getHistoricalX(aTouchContextMap.getActionIndex(), i) + xOffset),
-                                        (int)(event.getHistoricalY(aTouchContextMap.getActionIndex(), i) + yOffset),
+                                        (int)((event.getHistoricalX(aTouchContextMap.getActionIndex(), i) + xOffset) / zoomed),
+                                        (int)((event.getHistoricalY(aTouchContextMap.getActionIndex(), i) + yOffset) / zoomed),
                                         event.getHistoricalEventTime(i));
                             }
                         }
@@ -2171,8 +2195,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         if (aTouchContextMap.getActionIndex() < event.getPointerCount())
                         {
                             aTouchContextMap.touchMoveEvent(
-                                    (int)(event.getX(aTouchContextMap.getActionIndex()) + xOffset),
-                                    (int)(event.getY(aTouchContextMap.getActionIndex()) + yOffset),
+                                    (int)((event.getX(aTouchContextMap.getActionIndex()) + xOffset) / zoomed),
+                                    (int)((event.getY(aTouchContextMap.getActionIndex()) + yOffset) / zoomed),
                                     event.getEventTime());
                         }
                     }
@@ -2214,8 +2238,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         else {
             // For the containing background view, we must subtract the origin
             // of the StreamView to get video-relative coordinates.
-            eventX = event.getX(0) - streamView.getX();
-            eventY = event.getY(0) - streamView.getY();
+            eventX = (event.getX(0) - streamView.getX()) / streamView.getScaleX();
+            eventY = (event.getY(0) - streamView.getY()) / streamView.getScaleY();
         }
 
         if (event.getPointerCount() == 1 && event.getActionIndex() == 0 &&

@@ -25,6 +25,7 @@ import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 
@@ -91,6 +92,7 @@ public class StreamSettings extends Activity {
         setContentView(R.layout.activity_stream_settings);
 
         findViewById(R.id.settings_back).setOnClickListener(v -> onBackPressed());
+        fitOrientation(getResources().getConfiguration());
         for (int i = 0; i < CATEGORY_BUTTONS.length; i++) {
             final int index = i;
             findViewById(CATEGORY_BUTTONS[i]).setOnClickListener(v -> selectCategory(index));
@@ -121,6 +123,7 @@ public class StreamSettings extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        fitOrientation(newConfig);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Display.Mode mode = getWindowManager().getDefaultDisplay().getMode();
@@ -134,6 +137,22 @@ public class StreamSettings extends Activity {
                 reloadSettings();
             }
         }
+    }
+
+    // Portrait: the categories go above the settings instead of beside them
+    private void fitOrientation(Configuration config) {
+        boolean portrait = config.orientation == Configuration.ORIENTATION_PORTRAIT;
+        LinearLayout root = findViewById(R.id.settings_root);
+        root.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        View sidebar = findViewById(R.id.settings_sidebar);
+        sidebar.getLayoutParams().width = portrait ? ViewGroup.LayoutParams.MATCH_PARENT
+                : (int) (170 * getResources().getDisplayMetrics().density);
+        sidebar.getLayoutParams().height = portrait ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+        View content = findViewById(R.id.stream_settings);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) content.getLayoutParams();
+        params.width = portrait ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+        params.height = portrait ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+        root.requestLayout();
     }
 
     @Override

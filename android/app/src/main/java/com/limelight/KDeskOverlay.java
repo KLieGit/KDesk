@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -20,6 +21,7 @@ import android.widget.TextView;
 import com.limelight.kdesk.Keys;
 import com.limelight.kdesk.RadialMenuView;
 import com.limelight.kdesk.RadialMenuView.Item;
+import com.limelight.kdesk.Zoom;
 import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 
@@ -33,7 +35,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Everything KDesk adds on top of a running stream: the radial menu (swipe from either side edge),
- * the bar and special keys above the keyboard, and sliding the video while the keyboard is open.
+ * the bar and special keys above the keyboard, pinch zoom, and sliding the video while the keyboard is open.
  */
 class KDeskOverlay {
     private static final int EDGE_DP = 28;
@@ -72,14 +74,29 @@ class KDeskOverlay {
     private float panStartY, panStartShift;
     private boolean panning;
 
+    // Pinch zoom; "shift" is how far the keyboard pushed the video up (negative)
+    private final Zoom zoom = new Zoom();
+    private float shift;
+    private float pinchStart = Float.NaN, pinchDistance, pinchX, pinchY, pinchStartX, pinchStartY;
+    private boolean zooming;
+
     KDeskOverlay(Game game, View streamView) {
         this.game = game;
         this.streamView = streamView;
         this.root = (FrameLayout) streamView.getParent();
         this.dp = game.getResources().getDisplayMetrics().density;
         this.slop = ViewConfiguration.get(game).getScaledTouchSlop();
+        streamView.setPivotX(0);
+        streamView.setPivotY(0);
         watchKeyboard();
         excludeSystemBackGesture();
+        // Turning the phone starts again from the whole screen
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) {
+                zoom.reset();
+                v.post(this::layoutKeyboard);
+            }
+        });
     }
 
     private int px(float value) {
@@ -123,6 +140,8 @@ class KDeskOverlay {
             swallowGesture = false;
             panning = false;
             panStartY = Float.NaN;
+            zooming = false;
+            pinchStart = Float.NaN;
             fromLeft = at[0] <= px(EDGE_DP);
             fromEdge = (fromLeft || at[0] >= root.getWidth() - px(EDGE_DP)) && !onKeyboardArea(at[1]);
             edgeX = at[0];
@@ -161,6 +180,9 @@ class KDeskOverlay {
         if (swallowGesture) {
             return true;
         }
+        if (pinch(event, next)) {
+            return true;
+        }
         if (maxShift > 0 && pan(event, next)) {
             return true;
         }
@@ -195,6 +217,7 @@ class KDeskOverlay {
     private Item[] menuItems() {
         final boolean stats = game.isStatsShown();
         final boolean gamepad = game.isGamepadShown();
+        final boolean confined = game.isMouseConfined();
         // The protocol doesn't tell us how many screens the PC has, so offer 3
         Item[] screens = new Item[3];
         for (int i = 0; i < screens.length; i++) {
@@ -204,12 +227,16 @@ class KDeskOverlay {
         return new Item[] {
                 Item.menu(R.drawable.kd_settings, "Paramètres de session",
                         Item.action(R.drawable.kd_stats, stats ? "Masquer les statistiques" : "Afficher les statistiques",
-                                () -> game.setStatsShown(!stats))),
+                                () -> game.setStatsShown(!stats)),
+                        Item.action(R.drawable.kd_desktop,
+                                confined ? "Souris libre (pour les jeux)" : "Souris limitée à cet écran",
+                                () -> game.setMouseConfined(!confined))),
                 Item.menu(R.drawable.kd_screen, "Sélectionner le moniteur distant", screens),
                 Item.menu(R.drawable.kd_keyboard, "Clavier et manette",
                         Item.action(R.drawable.kd_keyboard, "Clavier", this::toggleKeyboard),
                         Item.action(R.drawable.kd_gamepad, gamepad ? "Masquer la manette" : "Afficher la manette",
                                 () -> {
+                                    resetZoom(); // the buttons sit on the video's edges
                                     game.setGamepadShown(!gamepad);
                                     bringKeyboardToFront();
                                 })),
@@ -231,6 +258,12 @@ class KDeskOverlay {
 
     //endregion
     //region Sending keys
+
+    /** A character typed on the phone keyboard that must reach the PC as text */
+    boolean typesText(KeyEvent event) {
+        return Keys.typesText(event.getUnicodeChar(), event.getDeviceId() == KeyCharacterMap.VIRTUAL_KEYBOARD,
+                event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() || keys.hasHeld());
+    }
 
     // One thread so that sequences never interleave; the pauses let Windows register each key
     private void send(final Keys.Sequence sequence, final byte lastKeyFlags) {
@@ -405,7 +438,57 @@ class KDeskOverlay {
     }
 
     private void slide(float y) {
-        streamView.setTranslationY(y);
+        shift = y;
+        place();
+    }
+
+    private void place() {
+        streamView.setScaleX(zoom.scale);
+        streamView.setScaleY(zoom.scale);
+        streamView.setTranslationX(zoom.x);
+        streamView.setTranslationY(shift + zoom.y);
+    }
+
+    void resetZoom() {
+        zoom.reset();
+        place();
+    }
+
+    // Two fingers: spreading them zooms; once zoomed, dragging them moves the picture.
+    // Not zoomed, a plain two-finger drag still scrolls on the PC.
+    private boolean pinch(MotionEvent event, TouchTarget next) {
+        int action = event.getActionMasked();
+        if (event.getPointerCount() != 2 || game.isGamepadShown() || onKeyboardArea(inRoot(event, 0)[1])) {
+            return zooming;
+        }
+        float[] a = inRoot(event, 0), b = inRoot(event, 1);
+        float distance = (float) Math.hypot(a[0] - b[0], a[1] - b[1]);
+        float x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            pinchStart = pinchDistance = distance;
+            pinchStartX = pinchX = x;
+            pinchStartY = pinchY = y;
+        } else if (action == MotionEvent.ACTION_MOVE && !Float.isNaN(pinchStart)) {
+            if (!zooming && !panning && (Math.abs(distance - pinchStart) > 2 * slop
+                    || zoom.scale > 1 && Math.hypot(x - pinchStartX, y - pinchStartY) > slop)) {
+                zooming = true;
+                cancel(event, next);
+            }
+            if (zooming && pinchDistance > 0) {
+                int width = streamView.getWidth(), height = streamView.getHeight();
+                zoom.pinch(distance / pinchDistance, x - streamView.getLeft(), y - streamView.getTop() - shift,
+                        width, height);
+                float before = zoom.y;
+                zoom.move(x - pinchX, y - pinchY, width, height);
+                // What the zoom can't absorb slides the video above the keyboard
+                shift = Math.max(-maxShift, Math.min(0, shift + (y - pinchY) - (zoom.y - before)));
+                place();
+            }
+            pinchDistance = distance;
+            pinchX = x;
+            pinchY = y;
+        }
+        return zooming;
     }
 
     // Two-finger vertical drag while the keyboard is open (like AnyDesk)
@@ -423,7 +506,7 @@ class KDeskOverlay {
         float y = (event.getY(0) + event.getY(1)) / 2;
         if (action == MotionEvent.ACTION_POINTER_DOWN) {
             panStartY = y;
-            panStartShift = streamView.getTranslationY();
+            panStartShift = shift;
         } else if (action == MotionEvent.ACTION_MOVE && !Float.isNaN(panStartY)) {
             if (!panning && Math.abs(y - panStartY) > slop) {
                 panning = true;

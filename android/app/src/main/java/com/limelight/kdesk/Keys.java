@@ -59,6 +59,20 @@ public class Keys {
     }
 
     /** Sunshine's built-in Ctrl+Alt+Shift+F(n) switches the streamed display (0 = first) */
+    /**
+     * Characters from the phone keyboard are sent as text, so the PC gets "?" or "é" whatever its
+     * layout is. With Ctrl, Alt or Win down it is a shortcut and goes as a key.
+     * @param unicodeChar KeyEvent.getUnicodeChar() (negative for a dead accent)
+     */
+    public static boolean typesText(int unicodeChar, boolean virtualKeyboard, boolean modifierDown) {
+        return virtualKeyboard && !modifierDown && unicodeChar >= 32 && unicodeChar != 127;
+    }
+
+    /** A modifier is held down from the special keys panel */
+    public boolean hasHeld() {
+        return !held.isEmpty();
+    }
+
     public static Sequence screen(int index) {
         return combo(CTRL, ALT, SHIFT, F1 + index);
     }

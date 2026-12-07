@@ -1,6 +1,7 @@
 import com.limelight.kdesk.Keys;
 import com.limelight.kdesk.Launch;
 import com.limelight.kdesk.RadialModel;
+import com.limelight.kdesk.Zoom;
 
 import java.util.Arrays;
 
@@ -24,6 +25,8 @@ public class KDeskTest {
         leftSide();
         launch();
         keys();
+        typing();
+        zoom();
         System.out.println("OK: " + checks + " checks");
     }
 
@@ -105,6 +108,36 @@ public class KDeskTest {
         same(9, Launch.direct(5, "Bureau", 9), "the desktop shows the PC as it is, game left running");
         same(9, Launch.direct(5, "Desktop", 9), "English name of the desktop too");
         same(0, Launch.direct(7, "Playnite", 9), "another game: ask before closing the running one");
+    }
+
+    // The phone keyboard's characters go to the PC as text, whatever the PC's layout
+    static void typing() {
+        check(Keys.typesText('?', true, false), "? from the phone keyboard is sent as the character itself");
+        check(Keys.typesText(0xE9, true, false), "accents too");
+        check(!Keys.typesText('c', true, true), "with Ctrl or Alt down it is a shortcut, not text");
+        check(!Keys.typesText('c', false, false), "a physical keyboard keeps sending its keys");
+        check(!Keys.typesText(0, true, false) && !Keys.typesText(10, true, false), "Enter and non-characters stay keys");
+        check(!Keys.typesText(0x80000000 | '^', true, false), "dead accents are not text yet");
+        Keys k = new Keys();
+        check(!k.hasHeld(), "nothing held");
+        k.tap(Keys.CTRL);
+        check(k.hasHeld(), "Ctrl held from the special keys");
+
+        check(Launch.isDesktop("Bureau") && Launch.isDesktop("desktop") && !Launch.isDesktop("Playnite"), "which app is the desktop");
+    }
+
+    static void zoom() {
+        Zoom z = new Zoom();
+        z.pinch(2, 400, 200, 800, 400);
+        check(z.scale == 2 && z.x == -400 && z.y == -200, "the point between the fingers stays put: " + z.scale + " " + z.x + " " + z.y);
+        z.move(100, 50, 800, 400);
+        check(z.x == -300 && z.y == -150, "drag moves the picture: " + z.x + " " + z.y);
+        z.move(9999, -9999, 800, 400);
+        check(z.x == 0 && z.y == -400, "never past the borders: " + z.x + " " + z.y);
+        z.pinch(100, 0, 0, 800, 400);
+        check(z.scale == Zoom.MAX, "zoom is capped");
+        z.pinch(0.01f, 400, 200, 800, 400);
+        check(z.scale == 1 && z.x == 0 && z.y == 0, "pinching back restores the whole screen: " + z.scale + " " + z.x);
     }
 
     static void keys() {
