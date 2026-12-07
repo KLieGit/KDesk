@@ -625,6 +625,7 @@ static const CGFloat MLSubRingRadius = 156;
         combo(@"list.bullet.rectangle", @"Gestionnaire des tâches", @[@0xA2, @0xA0, @0x1B]),
         combo(@"rectangle.on.rectangle", @"Alt+Tab", @[@0xA4, @0x09]),
         combo(@"square.grid.2x2", @"Menu Démarrer", @[@0x5B]),
+        combo(@"folder", @"Explorateur de fichiers", @[@0x5B, @0x45]),
         combo(@"desktopcomputer", @"Afficher le bureau", @[@0x5B, @0x44]),
         combo(@"lock", @"Verrouiller la session", @[@0x5B, @0x4C]),
         combo(@"xmark.square", @"Fermer la fenêtre", @[@0xA4, @0x73]),
