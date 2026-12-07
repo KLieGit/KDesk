@@ -958,6 +958,10 @@ static NSMutableSet* hostList;
     self.navigationController.navigationBar.titleTextAttributes = [NSDictionary dictionaryWithObject:[UIColor whiteColor] forKey:NSForegroundColorAttributeName];
 #endif
     
+#if !TARGET_OS_TV
+    self.navigationController.navigationBar.tintColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
+#endif
+
     _loadingFrame = [self.storyboard instantiateViewControllerWithIdentifier:@"loadingFrame"];
     
     // Set the current position to the center
@@ -1360,15 +1364,16 @@ static NSMutableSet* hostList;
     
     // Shadow opacity is controlled inside UIAppView based on whether the app
     // is hidden or not during the update cycle.
-    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRect:cell.bounds];
+    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:14];
+    // The tile is drawn in the app view's own (scaled) coordinates
+    appView.layer.cornerRadius = 14 / MAX(appView.transform.a, 0.01);
+    appView.layer.masksToBounds = YES;
     cell.layer.masksToBounds = NO;
     cell.layer.shadowColor = [UIColor blackColor].CGColor;
     cell.layer.shadowOffset = CGSizeMake(1.0f, 5.0f);
     cell.layer.shadowPath = shadowPath.CGPath;
     
 #if !TARGET_OS_TV
-    cell.layer.borderWidth = 1;
-    cell.layer.borderColor = [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.3f] CGColor];
     cell.exclusiveTouch = YES;
 #endif
 

@@ -141,7 +141,14 @@
     __block TemporarySettings *tempSettings;
     
     [_managedObjectContext performBlockAndWait:^{
-        tempSettings = [[TemporarySettings alloc] initFromSettings:[self retrieveSettings]];
+        Settings* settings = [self retrieveSettings];
+        NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
+        if (![defaults boolForKey:@"onScreenControlsOffApplied"]) {
+            settings.onscreenControls = @0; // OnScreenControlsLevelOff
+            [self saveData];
+            [defaults setBool:YES forKey:@"onScreenControlsOffApplied"];
+        }
+        tempSettings = [[TemporarySettings alloc] initFromSettings:settings];
     }];
     
     return tempSettings;

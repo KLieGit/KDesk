@@ -420,6 +420,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 - (UIView *)keyboardBar {
     UIInputView *bar = [[UIInputView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 34)
                                            inputViewStyle:UIInputViewStyleKeyboard];
+    bar.backgroundColor = [UIColor systemGray4Color]; // see-through otherwise: black icons on the video
     comboMode = NO;
     [comboKeys removeAllObjects];
     comboButton = [self barButtonWithSymbol:@"plus.circle" action:@selector(toggleCombo)];
@@ -462,6 +463,7 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
     UIInputView *panel = [[UIInputView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 168)
                                              inputViewStyle:UIInputViewStyleKeyboard];
+    panel.backgroundColor = [UIColor systemGray4Color];
     UIStackView *grid = [[UIStackView alloc] init];
     grid.axis = UILayoutConstraintAxisVertical;
     grid.distribution = UIStackViewDistributionFillEqually;
@@ -500,7 +502,22 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 
 - (void)colorKey:(UIButton *)button {
     BOOL active = [keysDown containsObject:@(button.tag)] || [comboKeys containsObject:@(button.tag)];
-    button.backgroundColor = active ? [UIColor systemRedColor] : [UIColor secondarySystemBackgroundColor];
+    NSInteger key = button.tag;
+    int rgb = 0xFFFFFF; // Esc, Ctrl, Alt, Win, AltGr
+    if (key >= 0x70 && key <= 0x7B) {
+        rgb = 0x789DCB; // F1-F12
+    } else if (key >= 0x25 && key <= 0x28) {
+        rgb = 0xFF6962; // arrows
+    } else if (key == 0x09 || key == 0xA0 || key == 0x0D || key == 0x08) {
+        rgb = 0x77BF77; // Tab, Shift, Enter, Backspace
+    } else if (key == 0x14) {
+        rgb = 0xAAF0AA; // Caps lock
+    } else if ((key >= 0x21 && key <= 0x24) || key == 0x2C || key == 0x2D || key == 0x2E || key == 0x90 || key == 0x91) {
+        rgb = 0xFCFD96; // navigation block
+    }
+    button.backgroundColor = active ? [UIColor darkGrayColor]
+        : [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1.0];
+    [button setTitleColor:active ? [UIColor whiteColor] : [UIColor blackColor] forState:UIControlStateNormal];
 }
 
 // Shows the "+" state: lit button, queued keys listed next to it
