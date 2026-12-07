@@ -369,21 +369,9 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         keyInputField.delegate = self;
         keyInputField.text = @"0";
 #if !TARGET_OS_TV
-        // Prepare the toolbar above the keyboard for more options
-        UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
-    
-        UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
-        UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
-        UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
-        UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
-        UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
-        UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
-        UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
-        UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
-        UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
-    
-        [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
-        keyInputField.inputAccessoryView = customToolbarView;
+        // Slim bar above the keyboard: switch to the special keys panel, or close
+        keyInputField.inputView = nil;
+        keyInputField.inputAccessoryView = [self keyboardBar];
 #endif
         [keyInputField becomeFirstResponder];
         [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
@@ -410,62 +398,107 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     });
 }
 
-- (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
-    UIImage *image = [UIImage imageNamed:imageName];
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-    [button setImage:image forState:UIControlStateNormal];
-    button.frame = CGRectMake(0, 0, 30, 30);
-    button.imageView.contentMode = UIViewContentModeScaleAspectFit;
-    button.imageView.backgroundColor = backgroundColor;
-    button.imageView.layer.cornerRadius = 10.0;
-    button.imageEdgeInsets = UIEdgeInsetsMake(6, 6, 6, 6);
-    [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
-    objc_setAssociatedObject(button, "keyCode", @(keyCode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, "isToggleable", @(isToggleable), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, "isOn", @(NO), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIBarButtonItem *barButton = [[UIBarButtonItem alloc] initWithCustomView:button];
-    return barButton;
+#if !TARGET_OS_TV
+- (UIButton *)barButtonWithSymbol:(NSString *)symbol action:(SEL)action {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
+    button.tintColor = [UIColor labelColor];
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [button.widthAnchor constraintEqualToConstant:44].active = YES;
+    return button;
 }
 
-- (void)toolbarButtonClicked:(UIButton *)sender {
-    BOOL isToggleable = [objc_getAssociatedObject(sender, "isToggleable") boolValue];
-    BOOL isOn = [objc_getAssociatedObject(sender, "isOn") boolValue];
-    if (isToggleable){
-        isOn = !isOn;
-        // Update the button's appearance based on its new state
-        if (isOn) {
-            sender.imageView.backgroundColor = [UIColor lightGrayColor];
-        } else {
-            sender.imageView.backgroundColor = [UIColor blackColor];
-        }
-    }
-    // Update the new on/off state of the button
-    objc_setAssociatedObject(sender, "isOn", @(isOn), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // Get the keyCode parameter and convert to short for key press event
-    short keyCode = [objc_getAssociatedObject(sender, "keyCode") shortValue];
-    // Close keyboard if done button clicked
-    if (!keyCode) {
-        [keyInputField resignFirstResponder];
-        isInputingText = false;
-    }
-    else {
-        // Send key press event using keyCode parameter, toggle if necessary
-        if (isToggleable){
-            if (isOn){
-                LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
-                [keysDown addObject:@(keyCode)];
-            } else {
-                LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
-                [keysDown removeObject:@(keyCode)];
-            }
-        }
-        else {
-            LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
-            usleep(50 * 1000);
-            LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
-        }
-    }
+- (UIView *)keyboardBar {
+    UIInputView *bar = [[UIInputView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 34)
+                                           inputViewStyle:UIInputViewStyleKeyboard];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self barButtonWithSymbol:@"command" action:@selector(toggleSpecialKeys)],
+        [[UIView alloc] init], // spacer
+        [self barButtonWithSymbol:@"keyboard.chevron.compact.down" action:@selector(toggleKeyboard)],
+    ]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [bar addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:bar.safeAreaLayoutGuide.leadingAnchor constant:8],
+        [row.trailingAnchor constraintEqualToAnchor:bar.safeAreaLayoutGuide.trailingAnchor constant:-8],
+        [row.topAnchor constraintEqualToAnchor:bar.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
+    ]];
+    return bar;
 }
+
+// Swaps the letter keyboard with the F-keys / arrows / modifiers panel
+- (void)toggleSpecialKeys {
+    keyInputField.inputView = keyInputField.inputView ? nil : [self specialKeysPanel];
+    [keyInputField reloadInputViews];
+}
+
+- (UIView *)specialKeysPanel {
+    // Label and Windows virtual-key code, 9 columns
+    NSArray<NSArray *> *rows = @[
+        @[@"Esc", @0x1B, @"F1", @0x70, @"F2", @0x71, @"F3", @0x72, @"F4", @0x73, @"⌫", @0x08, @"Ins", @0x2D, @"Home", @0x24, @"PgUp", @0x21],
+        @[@"Tab", @0x09, @"F5", @0x74, @"F6", @0x75, @"F7", @0x76, @"F8", @0x77, @"⏎", @0x0D, @"Del", @0x2E, @"End", @0x23, @"PgDn", @0x22],
+        @[@"Caps", @0x14, @"F9", @0x78, @"F10", @0x79, @"F11", @0x7A, @"F12", @0x7B, @"↑", @0x26, @"PrtSc", @0x2C, @"ScrLk", @0x91, @"NumLk", @0x90],
+        @[@"⇧", @0xA0, @"Ctrl", @0xA2, @"Alt", @0xA4, @"Win", @0x5B, @"←", @0x25, @"↓", @0x28, @"→", @0x27, @"AltGr", @0xA5, @"", @0],
+    ];
+
+    UIInputView *panel = [[UIInputView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 168)
+                                             inputViewStyle:UIInputViewStyleKeyboard];
+    UIStackView *grid = [[UIStackView alloc] init];
+    grid.axis = UILayoutConstraintAxisVertical;
+    grid.distribution = UIStackViewDistributionFillEqually;
+    grid.spacing = 5;
+    for (NSArray *keys in rows) {
+        UIStackView *row = [[UIStackView alloc] init];
+        row.distribution = UIStackViewDistributionFillEqually;
+        row.spacing = 5;
+        for (NSUInteger i = 0; i + 1 < keys.count; i += 2) {
+            UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+            [button setTitle:keys[i] forState:UIControlStateNormal];
+            [button setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
+            button.titleLabel.font = [UIFont systemFontOfSize:14];
+            button.titleLabel.adjustsFontSizeToFitWidth = YES;
+            button.layer.cornerRadius = 6;
+            button.tag = [keys[i + 1] integerValue];
+            button.alpha = button.tag ? 1 : 0; // empty cell keeps the columns aligned
+            [self colorKey:button];
+            [button addTarget:self action:@selector(specialKeyTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [row addArrangedSubview:button];
+        }
+        [grid addArrangedSubview:row];
+    }
+    grid.translatesAutoresizingMaskIntoConstraints = NO;
+    [panel addSubview:grid];
+    [NSLayoutConstraint activateConstraints:@[
+        [grid.leadingAnchor constraintEqualToAnchor:panel.safeAreaLayoutGuide.leadingAnchor constant:6],
+        [grid.trailingAnchor constraintEqualToAnchor:panel.safeAreaLayoutGuide.trailingAnchor constant:-6],
+        [grid.topAnchor constraintEqualToAnchor:panel.topAnchor constant:6],
+        [grid.bottomAnchor constraintEqualToAnchor:panel.safeAreaLayoutGuide.bottomAnchor constant:-6],
+    ]];
+    return panel;
+}
+
+- (void)colorKey:(UIButton *)button {
+    button.backgroundColor = [keysDown containsObject:@(button.tag)] ? [UIColor systemRedColor]
+                                                                     : [UIColor secondarySystemBackgroundColor];
+}
+
+// Shift, Ctrl, Alt, Win and AltGr stay held until tapped again (or the keyboard closes)
+- (void)specialKeyTapped:(UIButton *)sender {
+    short keyCode = (short)sender.tag;
+    BOOL isModifier = keyCode == 0xA0 || keyCode == 0xA2 || keyCode == 0xA4 || keyCode == 0xA5 || keyCode == 0x5B;
+    if (!isModifier) {
+        [self sendKeyCombo:@[@(keyCode)]];
+    } else if ([keysDown containsObject:@(keyCode)]) {
+        LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+        [keysDown removeObject:@(keyCode)];
+    } else {
+        LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+        [keysDown addObject:@(keyCode)];
+    }
+    [self colorKey:sender];
+}
+#endif
 
 - (BOOL)handleMouseButtonEvent:(int)buttonAction forTouches:(NSSet *)touches withEvent:(UIEvent *)event {
 #if !TARGET_OS_TV

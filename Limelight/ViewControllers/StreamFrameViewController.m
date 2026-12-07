@@ -32,124 +32,188 @@
 
 #if !TARGET_OS_TV
 // Radial menu shown by swiping from the right edge (AnyDesk-style): keep the
-// finger down, slide onto a bubble, release to pick it.
+// finger down, slide onto a bubble (its sub-menu opens), release to pick it.
+// An item is @{@"icon": SF symbol, @"title": text, then @"action": block or @"children": items}.
+static const CGFloat MLBubbleSize = 42;
+static const CGFloat MLRingRadius = 90;
+static const CGFloat MLSubRingRadius = 156;
+
 @interface MLRadialMenu : UIView
-- (instancetype)initWithSymbols:(NSArray<NSString *> *)symbols titles:(NSArray<NSString *> *)titles;
+- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items;
 - (void)showAt:(CGPoint)origin;
 - (void)trackTouch:(CGPoint)p;
-- (NSInteger)finish; // hides the menu, returns the picked index or -1
+- (dispatch_block_t)finish; // hides the menu, returns the picked action or nil
 @end
 
 @implementation MLRadialMenu {
+    NSArray<NSDictionary *> *_items;
     NSArray<UIView *> *_bubbles;
-    NSArray<NSString *> *_titles;
+    NSMutableArray<UIView *> *_subBubbles;
     UILabel *_titleLabel;
     UISelectionFeedbackGenerator *_haptic;
-    NSInteger _selected;
+    CGPoint _center;
+    NSInteger _parent;   // item whose sub-menu is open, or highlighted leaf
+    NSInteger _child;    // highlighted sub-item, or -1
+    BOOL _onParent;      // finger is on the parent bubble itself
 }
 
-- (instancetype)initWithSymbols:(NSArray<NSString *> *)symbols titles:(NSArray<NSString *> *)titles {
+- (UIView *)bubbleWithSymbol:(NSString *)symbol {
+    UIView *bubble = [[UIView alloc] initWithFrame:CGRectMake(0, 0, MLBubbleSize, MLBubbleSize)];
+    bubble.backgroundColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
+    bubble.layer.cornerRadius = MLBubbleSize / 2;
+    bubble.layer.borderColor = [UIColor whiteColor].CGColor;
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
+    icon.tintColor = [UIColor whiteColor];
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    icon.frame = CGRectInset(bubble.bounds, 11, 11);
+    [bubble addSubview:icon];
+    [self addSubview:bubble];
+    return bubble;
+}
+
+- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items {
     self = [super initWithFrame:CGRectZero];
     self.userInteractionEnabled = NO;
     self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
-    _titles = titles;
-    _selected = -1;
+    _items = items;
+    _parent = -1;
+    _child = -1;
     _haptic = [[UISelectionFeedbackGenerator alloc] init];
+    _subBubbles = [NSMutableArray array];
 
     NSMutableArray<UIView *> *bubbles = [NSMutableArray array];
-    for (NSString *symbol in symbols) {
-        UIView *bubble = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 56, 56)];
-        bubble.backgroundColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
-        bubble.layer.cornerRadius = 28;
-        bubble.layer.borderColor = [UIColor whiteColor].CGColor;
-        UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
-        icon.tintColor = [UIColor whiteColor];
-        icon.contentMode = UIViewContentModeScaleAspectFit;
-        icon.frame = CGRectInset(bubble.bounds, 14, 14);
-        [bubble addSubview:icon];
-        [self addSubview:bubble];
-        [bubbles addObject:bubble];
+    for (NSDictionary *item in items) {
+        [bubbles addObject:[self bubbleWithSymbol:item[@"icon"]]];
     }
     _bubbles = bubbles;
 
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.backgroundColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
     _titleLabel.textColor = [UIColor whiteColor];
-    _titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightMedium];
+    _titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
     _titleLabel.textAlignment = NSTextAlignmentCenter;
-    _titleLabel.layer.cornerRadius = 12;
+    _titleLabel.layer.cornerRadius = 10;
     _titleLabel.clipsToBounds = YES;
     _titleLabel.hidden = YES;
     [self addSubview:_titleLabel];
     return self;
 }
 
+- (CGFloat)angleForIndex:(NSInteger)i {
+    NSInteger n = _bubbles.count;
+    CGFloat t = n > 1 ? (i - (n - 1) / 2.0) / ((n - 1) / 2.0) : 0; // -1...1
+    return t * 70.0 * M_PI / 180.0;
+}
+
+- (CGPoint)pointAtAngle:(CGFloat)angle radius:(CGFloat)radius {
+    return CGPointMake(_center.x - radius * cos(angle), _center.y + radius * sin(angle));
+}
+
 - (void)showAt:(CGPoint)origin {
     CGRect bounds = self.superview.bounds;
     self.frame = bounds;
-    const CGFloat radius = 120.0;
-    const CGFloat maxAngle = 70.0 * M_PI / 180.0;
-    CGFloat cx = bounds.size.width - 36;
-    CGFloat margin = radius * sin(maxAngle) + 40;
-    CGFloat cy = MIN(MAX(origin.y, margin), bounds.size.height - margin);
-    NSInteger n = _bubbles.count;
-    for (NSInteger i = 0; i < n; i++) {
-        CGFloat t = n > 1 ? (i - (n - 1) / 2.0) / ((n - 1) / 2.0) : 0; // -1...1
-        CGFloat angle = t * maxAngle;
-        _bubbles[i].center = CGPointMake(cx - radius * cos(angle), cy + radius * sin(angle));
+    CGFloat margin = MLSubRingRadius * sin(70.0 * M_PI / 180.0) + MLBubbleSize / 2 + 4;
+    _center = CGPointMake(bounds.size.width - 27, MIN(MAX(origin.y, margin), bounds.size.height - margin));
+    for (NSInteger i = 0; i < (NSInteger)_bubbles.count; i++) {
+        _bubbles[i].center = [self pointAtAngle:[self angleForIndex:i] radius:MLRingRadius];
     }
     [_haptic prepare];
 }
 
-- (void)trackTouch:(CGPoint)p {
+// Lays the children of item `index` on an outer arc, centered on it but kept on screen
+- (void)openSubMenu:(NSInteger)index {
+    [_subBubbles makeObjectsPerformSelector:@selector(removeFromSuperview)];
+    [_subBubbles removeAllObjects];
+    if (index < 0) {
+        return;
+    }
+    NSArray<NSDictionary *> *children = _items[index][@"children"];
+    CGFloat step = (MLBubbleSize + 8) / MLSubRingRadius;
+    CGFloat span = step * MAX((NSInteger)children.count - 1, 0);
+    CGFloat maxAngle = 70.0 * M_PI / 180.0;
+    CGFloat start = MAX(-maxAngle, MIN([self angleForIndex:index] - span / 2, maxAngle - span));
+    for (NSInteger i = 0; i < (NSInteger)children.count; i++) {
+        UIView *bubble = [self bubbleWithSymbol:children[i][@"icon"]];
+        bubble.center = [self pointAtAngle:start + i * step radius:MLSubRingRadius];
+        [_subBubbles addObject:bubble];
+    }
+}
+
+- (NSInteger)indexIn:(NSArray<UIView *> *)bubbles near:(CGPoint)p within:(CGFloat)best {
     NSInteger found = -1;
-    CGFloat best = 50.0; // finger must be within 50pt of a bubble center
-    for (NSInteger i = 0; i < (NSInteger)_bubbles.count; i++) {
-        CGPoint c = _bubbles[i].center;
-        CGFloat d = hypot(p.x - c.x, p.y - c.y);
+    for (NSInteger i = 0; i < (NSInteger)bubbles.count; i++) {
+        CGFloat d = hypot(p.x - bubbles[i].center.x, p.y - bubbles[i].center.y);
         if (d < best) {
             best = d;
             found = i;
         }
     }
-    if (found == _selected) {
+    return found;
+}
+
+- (void)trackTouch:(CGPoint)p {
+    NSInteger child = [self indexIn:_subBubbles near:p within:30];
+    NSInteger parent = child < 0 ? [self indexIn:_bubbles near:p within:34] : -1;
+    // While a sub-menu is open, the finger may brush a neighbour on its way to it:
+    // only switch if it lands squarely on that other bubble
+    if (parent >= 0 && parent != _parent && _subBubbles.count > 0) {
+        parent = [self indexIn:_bubbles near:p within:22];
+    }
+    BOOL onParent = parent >= 0;
+    if (!onParent) {
+        parent = (child >= 0 || _subBubbles.count > 0) ? _parent : -1;
+    }
+    if (parent == _parent && child == _child && onParent == _onParent) {
         return;
     }
-    _selected = found;
+    if (parent != _parent) {
+        [self openSubMenu:parent];
+    }
+    _parent = parent;
+    _child = child;
+    _onParent = onParent;
     [_haptic selectionChanged];
-    [UIView animateWithDuration:0.12 animations:^{
-        for (NSInteger i = 0; i < (NSInteger)self->_bubbles.count; i++) {
-            UIView *b = self->_bubbles[i];
-            b.transform = (i == self->_selected) ? CGAffineTransformMakeScale(1.3, 1.3) : CGAffineTransformIdentity;
-            b.layer.borderWidth = (i == self->_selected) ? 4 : 0;
-        }
-    }];
-    if (_selected >= 0) {
-        _titleLabel.text = [NSString stringWithFormat:@"  %@  ", _titles[_selected]];
+
+    for (NSInteger i = 0; i < (NSInteger)_bubbles.count; i++) {
+        [self highlight:_bubbles[i] on:(i == _parent)];
+    }
+    for (NSInteger i = 0; i < (NSInteger)_subBubbles.count; i++) {
+        [self highlight:_subBubbles[i] on:(i == _child)];
+    }
+
+    NSString *title = nil;
+    if (_child >= 0) {
+        title = _items[_parent][@"children"][_child][@"title"];
+    } else if (_parent >= 0) {
+        title = _items[_parent][@"title"];
+    }
+    _titleLabel.hidden = (title == nil);
+    if (title != nil) {
+        _titleLabel.text = title;
         [_titleLabel sizeToFit];
         CGRect f = _titleLabel.frame;
-        f.size.height = 40;
-        f.origin.x = (self.bounds.size.width - f.size.width) / 2;
-        f.origin.y = 30;
+        f.size = CGSizeMake(f.size.width + 24, 32);
+        f.origin = CGPointMake((self.bounds.size.width - f.size.width) / 2, 12);
         _titleLabel.frame = f;
-        _titleLabel.hidden = NO;
-    } else {
-        _titleLabel.hidden = YES;
     }
 }
 
-- (NSInteger)finish {
-    NSInteger picked = _selected;
-    _selected = -1;
+- (void)highlight:(UIView *)bubble on:(BOOL)on {
+    [UIView animateWithDuration:0.12 animations:^{
+        bubble.transform = on ? CGAffineTransformMakeScale(1.3, 1.3) : CGAffineTransformIdentity;
+        bubble.layer.borderWidth = on ? 3 : 0;
+    }];
+}
+
+- (dispatch_block_t)finish {
     [self removeFromSuperview];
-    for (UIView *b in _bubbles) {
-        b.transform = CGAffineTransformIdentity;
-        b.layer.borderWidth = 0;
+    if (_child >= 0) {
+        return _items[_parent][@"children"][_child][@"action"];
     }
-    _titleLabel.hidden = YES;
-    return picked;
+    return (_onParent && _parent >= 0) ? _items[_parent][@"action"] : nil;
 }
 @end
+
 #endif
 
 @implementation StreamFrameViewController {
@@ -516,51 +580,67 @@
     CGPoint p = [gesture locationInView:self.view];
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan:
-            if (_radialMenu == nil) {
-                _radialMenu = [[MLRadialMenu alloc] initWithSymbols:@[@"gearshape", @"display", @"keyboard", @"bolt.fill", @"xmark"]
-                                                             titles:@[@"Paramètres de session", @"Sélectionner le moniteur distant", @"Clavier", @"Actions", @"Fermer la session"]];
-            }
+            [_radialMenu removeFromSuperview];
+            _radialMenu = [[MLRadialMenu alloc] initWithItems:[self menuItems]];
             [self.view addSubview:_radialMenu];
             [_radialMenu showAt:p];
             break;
         case UIGestureRecognizerStateChanged:
             [_radialMenu trackTouch:p];
             break;
-        case UIGestureRecognizerStateEnded:
-            [self runMenuItem:[_radialMenu finish]];
+        case UIGestureRecognizerStateEnded: {
+            dispatch_block_t action = [_radialMenu finish];
+            _radialMenu = nil;
+            if (action) {
+                action();
+            }
             break;
+        }
         default: // cancelled / failed
             [_radialMenu finish];
+            _radialMenu = nil;
             break;
     }
 }
 
-- (void)runMenuItem:(NSInteger)index {
-    switch (index) {
-        case 0: [self showSessionSettings]; break;
-        case 1: [self showMonitorPicker]; break;
-        case 2: [_streamView toggleKeyboard]; break;
-        case 3: [self showActions]; break;
-        case 4: [self returnToMainFrame]; break;
-        default: break; // released on nothing: menu just closes
+- (NSArray<NSDictionary *> *)menuItems {
+    __weak StreamFrameViewController *weakSelf = self;
+    __weak StreamView *view = _streamView;
+
+    // Sunshine's built-in shortcut Ctrl+Alt+Shift+F(n) switches the captured display
+    // without dropping the stream (F1 = first display).
+    // ponytail: the protocol doesn't tell us how many screens the PC has, so offer 3
+    NSMutableArray *screens = [NSMutableArray array];
+    for (int i = 0; i < 3; i++) {
+        [screens addObject:@{@"icon": [NSString stringWithFormat:@"%d.square", i + 1],
+                             @"title": [NSString stringWithFormat:@"Écran %d", i + 1],
+                             @"action": ^{ [view sendKeyCombo:@[@0xA2, @0xA4, @0xA0, @(0x70 + i)]]; }}];
     }
-}
 
-- (UIAlertController *)makeSheetWithTitle:(NSString *)title {
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    sheet.popoverPresentationController.sourceView = self.view; // required on iPad
-    sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width - 40, self.view.bounds.size.height / 2, 1, 1);
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Annuler" style:UIAlertActionStyleCancel handler:nil]];
-    return sheet;
-}
+    // Windows virtual-key codes: Ctrl A2, Shift A0, Alt A4, Win 5B, Esc 1B, Tab 09, F4 73, D 44, L 4C
+    NSDictionary *(^combo)(NSString *, NSString *, NSArray *) = ^(NSString *icon, NSString *title, NSArray *keys) {
+        return @{@"icon": icon, @"title": title, @"action": ^{ [view sendKeyCombo:keys]; }};
+    };
+    NSArray *actions = @[
+        combo(@"list.bullet.rectangle", @"Gestionnaire des tâches", @[@0xA2, @0xA0, @0x1B]),
+        combo(@"rectangle.on.rectangle", @"Alt+Tab", @[@0xA4, @0x09]),
+        combo(@"square.grid.2x2", @"Menu Démarrer", @[@0x5B]),
+        combo(@"desktopcomputer", @"Afficher le bureau", @[@0x5B, @0x44]),
+        combo(@"lock", @"Verrouiller la session", @[@0x5B, @0x4C]),
+        combo(@"xmark.square", @"Fermer la fenêtre", @[@0xA4, @0x73]),
+    ];
 
-- (void)showSessionSettings {
-    UIAlertController *sheet = [self makeSheetWithTitle:@"Paramètres de session"];
-    NSString *statsTitle = (_statsUpdateTimer != nil) ? @"Masquer les statistiques" : @"Afficher les statistiques";
-    [sheet addAction:[UIAlertAction actionWithTitle:statsTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [self toggleStatsOverlay];
-    }]];
-    [self presentViewController:sheet animated:YES completion:nil];
+    return @[
+        @{@"icon": @"gearshape", @"title": @"Paramètres de session", @"children": @[
+            @{@"icon": @"chart.bar",
+              @"title": (_statsUpdateTimer != nil) ? @"Masquer les statistiques" : @"Afficher les statistiques",
+              @"action": ^{ [weakSelf toggleStatsOverlay]; }},
+        ]},
+        @{@"icon": @"display", @"title": @"Sélectionner le moniteur distant", @"children": screens},
+        @{@"icon": @"keyboard", @"title": @"Clavier", @"action": ^{ [view toggleKeyboard]; }},
+        @{@"icon": @"bolt.fill", @"title": @"Actions", @"children": actions},
+        @{@"icon": @"xmark", @"title": @"Fermer la session", @"action": ^{ [weakSelf returnToMainFrame]; }},
+    ];
 }
 
 - (void)toggleStatsOverlay {
@@ -575,38 +655,6 @@
                                                            userInfo:nil
                                                             repeats:YES];
     }
-}
-
-- (void)showActions {
-    // Windows virtual-key codes: Ctrl A2, Shift A0, Alt A4, Win 5B, Esc 1B, Tab 09, F4 73, D 44, L 4C
-    NSArray *items = @[
-        @[@"Gestionnaire des tâches (Ctrl+Maj+Échap)", @[@0xA2, @0xA0, @0x1B]],
-        @[@"Changer de fenêtre (Alt+Tab)",              @[@0xA4, @0x09]],
-        @[@"Menu Démarrer (Win)",                        @[@0x5B]],
-        @[@"Afficher le bureau (Win+D)",                 @[@0x5B, @0x44]],
-        @[@"Verrouiller la session (Win+L)",             @[@0x5B, @0x4C]],
-        @[@"Fermer la fenêtre (Alt+F4)",                 @[@0xA4, @0x73]],
-    ];
-    UIAlertController *sheet = [self makeSheetWithTitle:@"Actions"];
-    for (NSArray *item in items) {
-        [sheet addAction:[UIAlertAction actionWithTitle:item[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-            [self->_streamView sendKeyCombo:item[1]];
-        }]];
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)showMonitorPicker {
-    // Sunshine's built-in shortcut Ctrl+Alt+Shift+F(n) switches the captured display
-    // without dropping the stream (F1 = first display).
-    // ponytail: the protocol doesn't tell us how many screens the PC has, so offer 3
-    UIAlertController *sheet = [self makeSheetWithTitle:@"Moniteur distant"];
-    for (int i = 0; i < 3; i++) {
-        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Écran %d", i + 1] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-            [self->_streamView sendKeyCombo:@[@0xA2, @0xA4, @0xA0, @(0x70 + i)]];
-        }]];
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
 }
 #endif
 
