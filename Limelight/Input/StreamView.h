@@ -29,6 +29,7 @@
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;
 - (OnScreenControlsLevel) getCurrentOscState;
+- (void) setOnScreenControlsLevel:(OnScreenControlsLevel)level;
 - (void) toggleKeyboard;
 - (void) sendKeyCombo:(NSArray<NSNumber *> *)keys;
 

@@ -316,6 +316,12 @@ static const double MOUSE_SPEED_DIVISOR = 1.25;
     }
 }
 
+// Tells the host whether player 1 exists when only the on-screen gamepad is used
+-(void) setOscEnabled:(BOOL)enabled
+{
+    _oscEnabled = enabled;
+}
+
 -(uint16_t) getActiveGamepadMask
 {
     return (_multiController ? _controllerNumbers : 1) | (_oscEnabled ? 1 : 0);

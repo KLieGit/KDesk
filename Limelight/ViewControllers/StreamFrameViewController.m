@@ -631,6 +631,19 @@ static const CGFloat MLSubRingRadius = 156;
         combo(@"xmark.square", @"Fermer la fenêtre", @[@0xA4, @0x73]),
     ];
 
+    // On-screen gamepad, switchable during the session whatever the saved setting says
+    ControllerSupport *support = _controllerSupport;
+    BOOL gamepadShown = [view getCurrentOscState] != OnScreenControlsLevelOff;
+    NSArray *keyboardItems = @[
+        @{@"icon": @"keyboard", @"title": @"Clavier", @"action": ^{ [view toggleKeyboard]; }},
+        @{@"icon": @"gamecontroller",
+          @"title": gamepadShown ? @"Masquer la manette" : @"Afficher la manette",
+          @"action": ^{
+              [support setOscEnabled:!gamepadShown];
+              [view setOnScreenControlsLevel:gamepadShown ? OnScreenControlsLevelOff : OnScreenControlsLevelFull];
+          }},
+    ];
+
     return @[
         @{@"icon": @"gearshape", @"title": @"Paramètres de session", @"children": @[
             @{@"icon": @"chart.bar",
@@ -638,7 +651,7 @@ static const CGFloat MLSubRingRadius = 156;
               @"action": ^{ [weakSelf toggleStatsOverlay]; }},
         ]},
         @{@"icon": @"display", @"title": @"Sélectionner le moniteur distant", @"children": screens},
-        @{@"icon": @"keyboard", @"title": @"Clavier", @"action": ^{ [view toggleKeyboard]; }},
+        @{@"icon": @"keyboard", @"title": @"Clavier et manette", @"children": keyboardItems},
         @{@"icon": @"bolt.fill", @"title": @"Actions", @"children": actions},
         @{@"icon": @"xmark", @"title": @"Fermer la session", @"action": ^{ [weakSelf returnToMainFrame]; }},
     ];

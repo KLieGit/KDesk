@@ -658,6 +658,10 @@ static float L3_Y;
 }
 
 - (BOOL)handleTouchDownEvent:touches {
+    if (_level == OnScreenControlsLevelOff) {
+        return NO;
+    }
+
     BOOL updated = false;
     BOOL stickTouch = false;
     for (UITouch* touch in touches) {
