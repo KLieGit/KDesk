@@ -9,6 +9,7 @@
 #import "SettingsViewController.h"
 #import "TemporarySettings.h"
 #import "DataManager.h"
+#import "SWRevealViewController.h"
 
 #import <VideoToolbox/VideoToolbox.h>
 #import <AVFoundation/AVFoundation.h>
@@ -20,7 +21,7 @@
 
 @dynamic overrideUserInterfaceStyle;
 
-static NSString* bitrateFormat = @"Bitrate: %.1f Mbps";
+static NSString* bitrateFormat = @"%.1f Mbps";
 static const int bitrateTable[] = {
     500,
     1000,
@@ -65,51 +66,6 @@ CGSize resolutionTable[RESOLUTION_TABLE_SIZE];
     
     // Return the last entry in the table
     return i - 1;
-}
-
-// This view is rooted at a ScrollView. To make it scrollable,
-// we'll update content size here.
--(void)viewDidLayoutSubviews {
-    CGFloat highestViewY = 0;
-    
-    // Enumerate the scroll view's subviews looking for the
-    // highest view Y value to set our scroll view's content
-    // size.
-    for (UIView* view in self.scrollView.subviews) {
-        // UIScrollViews have 2 default child views
-        // which represent the horizontal and vertical scrolling
-        // indicators. Ignore any views we don't recognize.
-        if (![view isKindOfClass:[UILabel class]] &&
-            ![view isKindOfClass:[UISegmentedControl class]] &&
-            ![view isKindOfClass:[UISlider class]]) {
-            continue;
-        }
-        
-        CGFloat currentViewY = view.frame.origin.y + view.frame.size.height;
-        if (currentViewY > highestViewY) {
-            highestViewY = currentViewY;
-        }
-    }
-    
-    // Add a bit of padding so the view doesn't end right at the button of the display
-    self.scrollView.contentSize = CGSizeMake(self.scrollView.contentSize.width,
-                                             highestViewY + 20);
-}
-
-// Adjust the subviews for the safe area on the iPhone X.
-- (void)viewSafeAreaInsetsDidChange {
-    [super viewSafeAreaInsetsDidChange];
-    
-    if (@available(iOS 11.0, *)) {
-        for (UIView* view in self.view.subviews) {
-            // HACK: The official safe area is much too large for our purposes
-            // so we'll just use the presence of any safe area to indicate we should
-            // pad by 20.
-            if (self.view.safeAreaInsets.left >= 20 || self.view.safeAreaInsets.right >= 20) {
-                view.frame = CGRectMake(view.frame.origin.x + 20, view.frame.origin.y, view.frame.size.width, view.frame.size.height);
-            }
-        }
-    }
 }
 
 BOOL isCustomResolution(CGSize res) {
@@ -262,8 +218,173 @@ BOOL isCustomResolution(CGSize res) {
     [self.bitrateSlider setValue:[self getSliderValueForBitrate:_bitrate] animated:YES];
     [self.bitrateSlider addTarget:self action:@selector(bitrateSliderMoved) forControlEvents:UIControlEventValueChanged];
     [self updateBitrateText];
-    [self updateResolutionDisplayViewText];
+#if !TARGET_OS_TV
+    [self buildLayout];
+#endif
 }
+
+#if !TARGET_OS_TV
+#pragma mark - Layout
+// The storyboard's controls keep all the logic above; they are only moved into a new layout.
+
+static UIColor* settingsAccent(void) {
+    return [UIColor colorWithRed:0.94 green:0.24 blue:0.24 alpha:1.0];
+}
+
+- (UIStackView*) rowWithTitle:(NSString*)title views:(NSArray<UIView*>*)views {
+    UILabel* label = [[UILabel alloc] init];
+    label.text = title;
+    label.textColor = [UIColor whiteColor];
+    label.font = [UIFont systemFontOfSize:15];
+    label.numberOfLines = 2;
+    [label.widthAnchor constraintEqualToConstant:132].active = YES;
+
+    UIStackView* row = [[UIStackView alloc] initWithArrangedSubviews:[@[label] arrayByAddingObjectsFromArray:views]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 10;
+    [row.heightAnchor constraintGreaterThanOrEqualToConstant:54].active = YES;
+    return row;
+}
+
+- (UIStackView*) rowWithTitle:(NSString*)title choices:(UISegmentedControl*)control names:(NSArray<NSString*>*)names {
+    for (NSUInteger i = 0; i < names.count && i < control.numberOfSegments; i++) {
+        [control setTitle:names[i] forSegmentAtIndex:i];
+    }
+    control.translatesAutoresizingMaskIntoConstraints = NO;
+    control.apportionsSegmentWidthsByContent = YES;
+    return [self rowWithTitle:title views:@[control]];
+}
+
+// A No/Yes selector shown as a switch; the selector stays the value that gets saved
+- (UIStackView*) rowWithTitle:(NSString*)title toggle:(UISegmentedControl*)selector {
+    UISwitch* toggle = [[UISwitch alloc] init];
+    toggle.onTintColor = settingsAccent();
+    toggle.on = selector.selectedSegmentIndex == 1;
+    toggle.enabled = selector.isEnabled;
+    toggle.accessibilityLabel = title;
+    [toggle addAction:[UIAction actionWithHandler:^(UIAction* action) {
+        selector.selectedSegmentIndex = ((UISwitch*)action.sender).isOn ? 1 : 0;
+    }] forControlEvents:UIControlEventValueChanged];
+    return [self rowWithTitle:title views:@[[[UIView alloc] init], toggle]];
+}
+
+- (UIView*) cardWithRows:(NSArray<UIView*>*)rows {
+    UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:rows];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.layoutMarginsRelativeArrangement = YES;
+    stack.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(2, 14, 2, 14);
+    stack.backgroundColor = [UIColor colorWithRed:0.11 green:0.11 blue:0.12 alpha:1.0];
+    stack.layer.cornerRadius = 12;
+    return stack;
+}
+
+- (void) buildLayout {
+    self.scrollView.hidden = YES;
+    self.view.backgroundColor = [UIColor blackColor];
+
+    self.bitrateSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    self.bitrateSlider.minimumTrackTintColor = settingsAccent();
+    self.bitrateLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.bitrateLabel.textAlignment = NSTextAlignmentRight;
+    self.bitrateLabel.font = [UIFont systemFontOfSize:15];
+    [self.bitrateLabel.widthAnchor constraintEqualToConstant:88].active = YES;
+
+    NSArray<UIView*>* cards = @[
+        [self cardWithRows:@[
+            [self rowWithTitle:@"Résolution" choices:self.resolutionSelector names:@[@"360p", @"720p", @"1080p", @"4K", @"Zone sûre", @"Plein", @"Perso"]],
+            [self rowWithTitle:@"Images / s" choices:self.framerateSelector names:@[@"30", @"60", @"120"]],
+            [self rowWithTitle:@"Débit" views:@[self.bitrateSlider, self.bitrateLabel]],
+            [self rowWithTitle:@"Codec" choices:self.codecSelector names:@[]],
+            [self rowWithTitle:@"HDR (bêta)" toggle:self.hdrSelector],
+        ]],
+        [self cardWithRows:@[
+            [self rowWithTitle:@"Mode tactile" choices:self.touchModeSelector names:@[@"Pavé tactile", @"Écran tactile"]],
+            [self rowWithTitle:@"Manette à l’écran" choices:self.onscreenControlSelector names:@[@"Non", @"Auto", @"Simple", @"Complète"]],
+            [self rowWithTitle:@"Manettes" choices:self.multiControllerSelector names:@[@"Une seule", @"Auto"]],
+            [self rowWithTitle:@"Inverser A/B et X/Y" toggle:self.swapABXYButtonsSelector],
+            [self rowWithTitle:@"Souris Citrix X1" toggle:self.btMouseSelector],
+        ]],
+        [self cardWithRows:@[
+            [self rowWithTitle:@"Son aussi sur le PC" toggle:self.audioOnPCSelector],
+            [self rowWithTitle:@"Optimiser les jeux" toggle:self.optimizeSettingsSelector],
+        ]],
+        [self cardWithRows:@[
+            [self rowWithTitle:@"Priorité" choices:self.framePacingSelector names:@[@"Réactivité", @"Fluidité"]],
+            [self rowWithTitle:@"Statistiques" toggle:self.statsOverlaySelector],
+        ]],
+    ];
+
+    UIButton* back = [UIButton buttonWithType:UIButtonTypeSystem];
+    [back setTitle:@"‹ Retour" forState:UIControlStateNormal];
+    back.titleLabel.font = [UIFont systemFontOfSize:17];
+    back.tintColor = settingsAccent();
+    back.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+    [back addTarget:self.revealViewController action:@selector(revealToggle:) forControlEvents:UIControlEventTouchUpInside];
+    [back.heightAnchor constraintEqualToConstant:40].active = YES;
+
+    UILabel* title = [[UILabel alloc] init];
+    title.text = @"Réglages";
+    title.textColor = [UIColor whiteColor];
+    title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+
+    UIStackView* sidebar = [[UIStackView alloc] initWithArrangedSubviews:@[back, title]];
+    sidebar.axis = UILayoutConstraintAxisVertical;
+    sidebar.spacing = 2;
+    [sidebar setCustomSpacing:10 afterView:title];
+
+    NSMutableArray<UIButton*>* categories = [NSMutableArray array];
+    void (^showCategory)(NSUInteger) = ^(NSUInteger chosen) {
+        for (NSUInteger i = 0; i < cards.count; i++) {
+            cards[i].hidden = i != chosen;
+            categories[i].backgroundColor = i == chosen ? [UIColor colorWithWhite:0.17 alpha:1.0] : [UIColor clearColor];
+        }
+    };
+    NSArray<NSString*>* names = @[@"Image", @"Contrôles", @"Son et jeu", @"Avancé"];
+    for (NSUInteger i = 0; i < names.count; i++) {
+        UIButton* category = [UIButton buttonWithType:UIButtonTypeCustom];
+        [category setTitle:[@"   " stringByAppendingString:names[i]] forState:UIControlStateNormal];
+        category.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        category.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        category.layer.cornerRadius = 10;
+        [category.heightAnchor constraintEqualToConstant:42].active = YES;
+        [category addAction:[UIAction actionWithHandler:^(UIAction* action) {
+            showCategory(i);
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [categories addObject:category];
+        [sidebar addArrangedSubview:category];
+    }
+    showCategory(0);
+
+    UIStackView* content = [[UIStackView alloc] initWithArrangedSubviews:cards];
+    content.axis = UILayoutConstraintAxisVertical;
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIScrollView* scroll = [[UIScrollView alloc] init];
+    [scroll addSubview:content];
+
+    sidebar.translatesAutoresizingMaskIntoConstraints = NO;
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:sidebar];
+    [self.view addSubview:scroll];
+
+    UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [sidebar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
+        [sidebar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:10],
+        [sidebar.widthAnchor constraintEqualToConstant:170],
+        [scroll.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:16],
+        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
+        [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [content.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
+        [content.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-16],
+        [content.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
+        [content.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
+        [content.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
+    ]];
+}
+#endif
 
 - (void) touchModeChanged {
     // Disable on-screen controls in absolute touch mode

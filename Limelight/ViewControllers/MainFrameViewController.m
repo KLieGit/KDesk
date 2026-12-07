@@ -53,6 +53,10 @@
     NSArray* _sortedAppList;
     NSCache* _boxArtCache;
     bool _background;
+#if !TARGET_OS_TV
+    UIBarButtonItem* _settingsItem;
+    UIBarButtonItem* _changePcItem;
+#endif
 #if TARGET_OS_TV
     UITapGestureRecognizer* _menuRecognizer;
 #endif
@@ -116,15 +120,16 @@ static NSMutableSet* hostList;
     });
 }
 
+// The "change PC" button only shows while a PC's apps are on screen
 - (void)disableUpButton {
 #if !TARGET_OS_TV
-    [self->_upButton setTitle:nil];
+    self.navigationItem.rightBarButtonItems = @[_settingsItem];
 #endif
 }
 
 - (void)enableUpButton {
 #if !TARGET_OS_TV
-    [self->_upButton setTitle:@"Select New Host"];
+    self.navigationItem.rightBarButtonItems = @[_settingsItem, _changePcItem];
 #endif
 }
 
@@ -133,10 +138,10 @@ static NSMutableSet* hostList;
         self.title = _selectedHost.name;
     }
     else if ([hostList count] == 0) {
-        self.title = @"Searching for PCs on your network...";
+        self.title = @"Recherche de PC…";
     }
     else {
-        self.title = @"Select Host";
+        self.title = @"Mes PC";
     }
 }
 
@@ -911,6 +916,21 @@ static NSMutableSet* hostList;
     }
 }
 
+#if !TARGET_OS_TV
+// Keep the row of cards vertically centred
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+
+    UICollectionViewFlowLayout* flow = (UICollectionViewFlowLayout*)self.collectionViewLayout;
+    UIEdgeInsets inset = self.collectionView.adjustedContentInset;
+    CGFloat space = self.collectionView.bounds.size.height - inset.top - inset.bottom;
+    CGFloat top = floor(MAX(0, (space - flow.itemSize.height) / 2));
+    if (flow.sectionInset.top != top || flow.sectionInset.left != 16) {
+        flow.sectionInset = UIEdgeInsetsMake(top, 16, 0, 16);
+    }
+}
+#endif
+
 // Adjust the subviews for the safe area on the iPhone X.
 - (void)viewSafeAreaInsetsDidChange {
     [super viewSafeAreaInsetsDidChange];
@@ -924,6 +944,17 @@ static NSMutableSet* hostList;
     [super viewDidLoad];
         
 #if !TARGET_OS_TV
+    // Two icon buttons on the right: change PC and settings
+    _settingsItem = _settingsButton;
+    _changePcItem = _upButton;
+    _settingsItem.title = nil;
+    _settingsItem.image = [UIImage systemImageNamed:@"slider.horizontal.3"];
+    _settingsItem.accessibilityLabel = @"Réglages";
+    _changePcItem.title = nil;
+    _changePcItem.image = [UIImage systemImageNamed:@"display"];
+    _changePcItem.accessibilityLabel = @"Changer de PC";
+    self.navigationItem.leftBarButtonItem = nil;
+
     // Set the side bar button action. When it's tapped, it'll show the sidebar.
     [_settingsButton setTarget:self.revealViewController];
     [_settingsButton setAction:@selector(revealToggle:)];
@@ -933,8 +964,11 @@ static NSMutableSet* hostList;
     [_upButton setAction:@selector(showHostSelectionView)];
     [self disableUpButton];
     
-    // Set the gesture
-    [self.view addGestureRecognizer:self.revealViewController.panGestureRecognizer];
+    // Settings take the whole screen. No swipe to open them: horizontal swipes scroll the apps.
+    CGSize screen = UIScreen.mainScreen.bounds.size;
+    self.revealViewController.rearViewRevealWidth = MAX(screen.width, screen.height);
+    self.revealViewController.rearViewRevealOverdraw = 0;
+    self.revealViewController.rearViewRevealDisplacement = 0;
     
     // Get callbacks associated with the viewController
     [self.revealViewController setDelegate:self];
@@ -959,7 +993,18 @@ static NSMutableSet* hostList;
 #endif
     
 #if !TARGET_OS_TV
-    self.navigationController.navigationBar.tintColor = [UIColor colorWithRed:0.94 green:0.27 blue:0.27 alpha:1.0];
+    self.navigationController.navigationBar.tintColor = [UIColor whiteColor];
+
+    // Console-like home: one row of large cards that scrolls sideways
+    UICollectionViewFlowLayout* flow = (UICollectionViewFlowLayout*)self.collectionViewLayout;
+    flow.scrollDirection = UICollectionViewScrollDirectionHorizontal;
+    flow.itemSize = CGSizeMake(180, 240);
+    flow.minimumLineSpacing = 16;
+    flow.minimumInteritemSpacing = 16;
+    self.collectionView.alwaysBounceHorizontal = YES;
+    self.collectionView.showsHorizontalScrollIndicator = NO;
+    self.collectionView.backgroundColor = [UIColor blackColor];
+    self.view.backgroundColor = [UIColor blackColor];
 #endif
 
     _loadingFrame = [self.storyboard instantiateViewControllerWithIdentifier:@"loadingFrame"];
@@ -1364,9 +1409,9 @@ static NSMutableSet* hostList;
     
     // Shadow opacity is controlled inside UIAppView based on whether the app
     // is hidden or not during the update cycle.
-    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:14];
+    UIBezierPath *shadowPath = [UIBezierPath bezierPathWithRoundedRect:cell.bounds cornerRadius:12];
     // The tile is drawn in the app view's own (scaled) coordinates
-    appView.layer.cornerRadius = 14 / MAX(appView.transform.a, 0.01);
+    appView.layer.cornerRadius = 12 / MAX(appView.transform.a, 0.01);
     appView.layer.masksToBounds = YES;
     cell.layer.masksToBounds = NO;
     cell.layer.shadowColor = [UIColor blackColor].CGColor;
@@ -1417,13 +1462,15 @@ static NSMutableSet* hostList;
 #endif
 
 - (void) disableNavigation {
-    self.navigationController.navigationBar.topItem.rightBarButtonItem.enabled = NO;
-    self.navigationController.navigationBar.topItem.leftBarButtonItem.enabled = NO;
+    for (UIBarButtonItem* item in self.navigationController.navigationBar.topItem.rightBarButtonItems) {
+        item.enabled = NO;
+    }
 }
 
 - (void) enableNavigation {
-    self.navigationController.navigationBar.topItem.rightBarButtonItem.enabled = YES;
-    self.navigationController.navigationBar.topItem.leftBarButtonItem.enabled = YES;
+    for (UIBarButtonItem* item in self.navigationController.navigationBar.topItem.rightBarButtonItems) {
+        item.enabled = YES;
+    }
 }
 
 #if TARGET_OS_TV

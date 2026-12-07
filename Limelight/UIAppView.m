@@ -151,12 +151,24 @@ static UIImage* noImage;
     
     if ([_app.id isEqualToString:_app.host.currentGame]) {
         // Only create the app overlay if needed
+#if !TARGET_OS_TV
+        _appOverlay = [[UIImageView alloc] init];
+        _appOverlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+        _appOverlay.layer.cornerRadius = 13;
+        UILabel* running = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 84, 26)];
+        running.text = @"En cours";
+        running.textColor = [UIColor colorWithRed:1.0 green:0.35 blue:0.32 alpha:1.0];
+        running.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        running.textAlignment = NSTextAlignmentCenter;
+        [_appOverlay addSubview:running];
+#else
         _appOverlay = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"Play"]];
         _appOverlay.layer.shadowColor = [UIColor blackColor].CGColor;
         _appOverlay.layer.shadowOffset = CGSizeMake(0, 0);
         _appOverlay.layer.shadowOpacity = 1;
         _appOverlay.layer.shadowRadius = 4.0;
         _appOverlay.contentMode = UIViewContentModeScaleAspectFit;
+#endif
     }
     
     if (noAppImage) {
@@ -193,6 +205,12 @@ static UIImage* noImage;
     CGSize frameSize = _appImage.frame.size;
     CGPoint center = _appImage.center;
     
+#if !TARGET_OS_TV
+    _appOverlay.frame = CGRectMake((frameSize.width - 84) / 2, frameSize.height - 36, 84, 26);
+    [_appLabel setFrame:CGRectInset(CGRectMake(0, 0, frameSize.width, frameSize.height), padding, padding)];
+    return;
+#endif
+
     if (_appLabel != nil) {
         if (_appOverlay != nil) {
             _appOverlay.frame = CGRectMake(0, 0, frameSize.width / 3, frameSize.width / 3);
