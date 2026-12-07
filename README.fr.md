@@ -2,24 +2,29 @@
 
 [English](README.md) · **Français**
 
-Votre PC Windows sur votre iPhone ou iPad, avec des commandes façon AnyDesk.
-KDesk est une variante personnelle de [Moonlight iOS](https://github.com/moonlight-stream/moonlight-ios).
+Votre PC Windows sur votre téléphone ou tablette, avec des commandes façon AnyDesk.
+KDesk est une variante personnelle de Moonlight ([iOS](https://github.com/moonlight-stream/moonlight-ios), [Android](https://github.com/moonlight-stream/moonlight-android)).
 
 ## Il faut
 
-- Un iPhone ou un iPad sous **iOS 15** ou plus récent
 - Un PC avec [Sunshine](https://github.com/LizardByte/Sunshine)
-- [SideStore](https://sidestore.io) sur l'iPhone ou l'iPad
-- Un compte GitHub gratuit (pour télécharger l'application)
-
-Pas encore de version Android.
+- **iPhone ou iPad** : iOS 15 ou plus récent, [SideStore](https://sidestore.io), et un compte GitHub gratuit pour télécharger l'application
+- **Android** : 5.0 ou plus récent (la version Android est neuve et peu essayée)
 
 ## Installer
 
-1. Installez Sunshine sur le PC et créez son identifiant.
-2. Sur cette page, ouvrez **Actions**, puis la dernière exécution réussie de la branche `anydesk`.
-3. Téléchargez le fichier **KDesk** en bas de page et décompressez-le : vous obtenez `KDesk.ipa`.
-4. Ouvrez `KDesk.ipa` avec SideStore.
+D'abord, installez Sunshine sur le PC et créez son identifiant.
+
+### Android
+
+1. Sur cette page, ouvrez [**Releases**](../../releases) et téléchargez `KDesk.apk`.
+2. Ouvrez-le sur le téléphone et autorisez l'installation.
+
+### iPhone et iPad
+
+1. Sur cette page, ouvrez **Actions**, le workflow **IPA**, puis sa dernière exécution réussie sur la branche `anydesk`.
+2. Téléchargez le fichier **KDesk** en bas de page et décompressez-le : vous obtenez `KDesk.ipa`.
+3. Ouvrez `KDesk.ipa` avec SideStore.
 
 ## Se connecter
 
@@ -33,7 +38,7 @@ Pas encore de version Android.
 | Geste | Effet |
 |---|---|
 | Glisser depuis le bord **droit**, garder le doigt, aller sur une bulle, relâcher | Utiliser le menu |
-| Glisser depuis le bord **gauche** | Se déconnecter |
+| Glisser depuis le bord **gauche** (Android : **Retour**) | Se déconnecter |
 | Toucher avec trois doigts | Ouvrir ou fermer le clavier |
 
 Le menu contient :
@@ -46,7 +51,7 @@ Le menu contient :
 
 ## Compiler
 
-Chaque envoi de code fabrique un IPA non signé avec [GitHub Actions](.github/workflows/ci.yml). Pas besoin de Mac.
+GitHub Actions fabrique les deux applications, sans Mac : [iOS](.github/workflows/ci.yml) (IPA non signé) et [Android](.github/workflows/android.yml) (APK, code dans [`android/`](android)).
 
 ## Licence
 
