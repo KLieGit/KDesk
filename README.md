@@ -31,14 +31,14 @@ First, install Sunshine on the PC and create its login.
 1. Open KDesk on the same network as the PC.
 2. Tap your PC. KDesk shows a PIN.
 3. Type the PIN in Sunshine (`https://localhost:47990`, **PIN** tab).
-4. Tap **Desktop** or any app.
+4. Tap **Desktop** or any app. Tapping what is already running resumes it; press and hold to quit it.
 
 ## In a session
 
 | Do this | To |
 |---|---|
-| Swipe from the **right** edge, keep your finger down, slide to a bubble, release | Use the menu |
-| Swipe from the **left** edge (Android: **Back**) | Disconnect |
+| Swipe from the **left or right** edge, keep your finger down, slide to a bubble, release | Use the menu |
+| Choose the last bubble, **Close session** | Disconnect |
 | Tap with three fingers | Open or close the keyboard |
 
 The menu has:

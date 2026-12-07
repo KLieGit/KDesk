@@ -31,14 +31,14 @@ D'abord, installez Sunshine sur le PC et créez son identifiant.
 1. Ouvrez KDesk sur le même réseau que le PC.
 2. Touchez votre PC. KDesk affiche un code PIN.
 3. Saisissez ce code dans Sunshine (`https://localhost:47990`, onglet **PIN**).
-4. Touchez **Desktop** ou une application.
+4. Touchez **Desktop** ou une application. Toucher ce qui tourne déjà reprend la session ; un appui long permet de quitter.
 
 ## Pendant une session
 
 | Geste | Effet |
 |---|---|
-| Glisser depuis le bord **droit**, garder le doigt, aller sur une bulle, relâcher | Utiliser le menu |
-| Glisser depuis le bord **gauche** (Android : **Retour**) | Se déconnecter |
+| Glisser depuis le bord **gauche ou droit**, garder le doigt, aller sur une bulle, relâcher | Utiliser le menu |
+| Choisir la dernière bulle, **Fermer la session** | Se déconnecter |
 | Toucher avec trois doigts | Ouvrir ou fermer le clavier |
 
 Le menu contient :
