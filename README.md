@@ -1,24 +1,56 @@
-# Moonlight iOS/tvOS
+# KDesk
 
-[![CI](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/moonlight-stream/moonlight-ios/actions/workflows/ci.yml)
+**English** · [Français](README.fr.md)
 
-[Moonlight for iOS/tvOS](https://moonlight-stream.org) is an open source client for [Sunshine](https://github.com/LizardByte/Sunshine) and NVIDIA GameStream. Moonlight for iOS/tvOS allows you to stream your full collection of games and apps from your powerful desktop computer to your iOS device or Apple TV.
+Your Windows PC on your iPhone or iPad, with AnyDesk-style controls.
+KDesk is a personal fork of [Moonlight iOS](https://github.com/moonlight-stream/moonlight-ios).
 
-Moonlight also has a [PC client](https://github.com/moonlight-stream/moonlight-qt) and [Android client](https://github.com/moonlight-stream/moonlight-android).
+## You need
 
-Check out [the Moonlight wiki](https://github.com/moonlight-stream/moonlight-docs/wiki) for more detailed project information, setup guide, or troubleshooting steps.
+- An iPhone or iPad on **iOS 15** or later
+- A PC running [Sunshine](https://github.com/LizardByte/Sunshine)
+- [SideStore](https://sidestore.io) on the iPhone or iPad
+- A free GitHub account (to download the app)
 
-[![Moonlight for iOS and tvOS](https://moonlight-stream.org/images/App_Store_Badge_135x40.svg)](https://apps.apple.com/us/app/moonlight-game-streaming/id1000551566)
+No Android version yet.
 
-## Building
-* Install Xcode from the [App Store page](https://apps.apple.com/us/app/xcode/id497799835)
-* Run `git clone --recursive https://github.com/moonlight-stream/moonlight-ios.git`
-  *  If you've already clone the repo without `--recursive`, run `git submodule update --init --recursive`
-* Open Moonlight.xcodeproj in Xcode
-* To run on a real device, you will need to locally modify the signing options:
-    * Click on "Moonlight" at the top of the left sidebar
-    * Click on the "Signing & Capabilities" tab
-    * Under "Targets", select "Moonlight" (for iOS/iPadOS) or "Moonlight TV" (for tvOS)
-    * In the "Team" dropdown, select your name. If your name doesn't appear, you may need to sign into Xcode with your Apple account.
-    * Change the "Bundle Identifier" to something different. You can add your name or some random letters to make it unique.
-    * Now you can select your Apple device in the top bar as a target and click the Play button to run.
+## Install
+
+1. Install Sunshine on the PC and create its login.
+2. On this page, open **Actions**, then the latest successful run on the `anydesk` branch.
+3. Download the **KDesk** file at the bottom and unzip it: you get `KDesk.ipa`.
+4. Open `KDesk.ipa` with SideStore.
+
+## Connect
+
+1. Open KDesk on the same network as the PC.
+2. Tap your PC. KDesk shows a PIN.
+3. Type the PIN in Sunshine (`https://localhost:47990`, **PIN** tab).
+4. Tap **Desktop** or any app.
+
+## In a session
+
+| Do this | To |
+|---|---|
+| Swipe from the **right** edge, keep your finger down, slide to a bubble, release | Use the menu |
+| Swipe from the **left** edge | Disconnect |
+| Tap with three fingers | Open or close the keyboard |
+
+The menu has:
+
+- **Remote monitor**: screen 1, 2 or 3 of the PC
+- **Keyboard and gamepad**: keyboard, on-screen gamepad
+- **Actions**: Task Manager, Alt+Tab, Start menu, File Explorer, show desktop, lock, close window
+- **Session settings**: statistics
+- **Close session**
+
+The menu labels are in French.
+
+## Build
+
+Every push builds an unsigned IPA with [GitHub Actions](.github/workflows/ci.yml). No Mac needed.
+
+## License
+
+[GPLv3](LICENSE.txt), like Moonlight. All the streaming work is [Moonlight's](https://github.com/moonlight-stream).
+KDesk is not affiliated with Moonlight or AnyDesk.
