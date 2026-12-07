@@ -59,8 +59,8 @@ public class RadialMenuView extends View {
     }
 
     /** @param y finger height in pixels, in a parent of the given size */
-    public void showAt(float y, int width, int height) {
-        model.showAt(y / dp, width / dp, height / dp);
+    public void showAt(float y, int width, int height, boolean leftSide) {
+        model.showAt(y / dp, width / dp, height / dp, leftSide);
         invalidate();
     }
 

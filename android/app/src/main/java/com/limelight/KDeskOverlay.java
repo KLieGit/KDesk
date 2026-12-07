@@ -24,7 +24,7 @@ import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.nvstream.jni.MoonBridge;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -32,7 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Everything KDesk adds on top of a running stream: the radial menu (swipe from the right edge),
+ * Everything KDesk adds on top of a running stream: the radial menu (swipe from either side edge),
  * the bar and special keys above the keyboard, and sliding the video while the keyboard is open.
  */
 class KDeskOverlay {
@@ -53,8 +53,8 @@ class KDeskOverlay {
     private final Keys keys = new Keys();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
 
-    // Right-edge swipe
-    private boolean fromEdge;
+    // Side-edge swipe
+    private boolean fromEdge, fromLeft;
     private float edgeX, edgeY;
     private RadialMenuView menu;
     private boolean swallowGesture;
@@ -88,11 +88,12 @@ class KDeskOverlay {
 
     //region Radial menu and gestures
 
-    // Otherwise Android's own "back" gesture would steal the swipe from the right edge
+    // Otherwise Android's own "back" gesture would steal the swipes from the side edges
     private void excludeSystemBackGesture() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                    v.setSystemGestureExclusionRects(Collections.singletonList(
+                    v.setSystemGestureExclusionRects(Arrays.asList(
+                            new Rect(0, 0, px(EDGE_DP), v.getHeight()),
                             new Rect(v.getWidth() - px(EDGE_DP), 0, v.getWidth(), v.getHeight()))));
         }
     }
@@ -122,7 +123,8 @@ class KDeskOverlay {
             swallowGesture = false;
             panning = false;
             panStartY = Float.NaN;
-            fromEdge = at[0] >= root.getWidth() - px(EDGE_DP) && !onKeyboardArea(at[1]);
+            fromLeft = at[0] <= px(EDGE_DP);
+            fromEdge = (fromLeft || at[0] >= root.getWidth() - px(EDGE_DP)) && !onKeyboardArea(at[1]);
             edgeX = at[0];
             edgeY = at[1];
             return next.deliver(event);
@@ -145,7 +147,7 @@ class KDeskOverlay {
         }
 
         if (fromEdge && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
-            float inwards = edgeX - at[0];
+            float inwards = fromLeft ? at[0] - edgeX : edgeX - at[0];
             if (inwards > slop && inwards > Math.abs(at[1] - edgeY)) {
                 fromEdge = false;
                 cancel(event, next);
@@ -180,7 +182,7 @@ class KDeskOverlay {
         menu = new RadialMenuView(game, menuItems());
         root.addView(menu, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        menu.showAt(y, root.getWidth(), root.getHeight());
+        menu.showAt(y, root.getWidth(), root.getHeight(), fromLeft);
     }
 
     private void closeMenu() {

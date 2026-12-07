@@ -857,11 +857,16 @@ static NSMutableSet* hostList;
     }
 #endif
     
-    if ([self findRunningApp:app.host]) {
-        // If there's a running app, display a menu
+    // Straight to the stream: the running app resumes, and "Desktop" rejoins whatever runs since it
+    // is just the PC screen. The menu only shows if starting would close a running game
+    // (a long press still offers to quit). Same rule as android/.../kdesk/Launch.java.
+    TemporaryApp* running = [self findRunningApp:app.host];
+    BOOL desktop = [app.name caseInsensitiveCompare:@"Desktop"] == NSOrderedSame ||
+                   [app.name caseInsensitiveCompare:@"Bureau"] == NSOrderedSame;
+    if (running != nil && !desktop && ![app.id isEqualToString:running.id]) {
         [self appLongClicked:app view:view];
     } else {
-        [self prepareToStreamApp:app];
+        [self prepareToStreamApp:running != nil ? running : app];
         [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
     }
 }

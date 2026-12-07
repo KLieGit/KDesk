@@ -1,7 +1,7 @@
 package com.limelight.kdesk;
 
 /**
- * Geometry and finger tracking of the AnyDesk-style radial menu opened from the right edge:
+ * Geometry and finger tracking of the AnyDesk-style radial menu opened from either side edge:
  * keep the finger down, slide onto a bubble (its sub-menu opens), release to pick it.
  * All lengths are in dp. Plain Java so it can be tested without Android.
  */
@@ -13,6 +13,7 @@ public class RadialModel {
 
     private final int[] childCounts;
     public float centerX, centerY;
+    private int fan = -1; // which way the bubbles spread: -1 leftwards (right edge), 1 rightwards
     /** Item whose sub-menu is open, or highlighted leaf; -1 if none */
     public int parent = -1;
     /** Highlighted sub-item, or -1 */
@@ -24,9 +25,10 @@ public class RadialModel {
         this.childCounts = childCounts.clone();
     }
 
-    public void showAt(float y, float width, float height) {
+    public void showAt(float y, float width, float height, boolean leftSide) {
         float margin = SUB_RING * (float) Math.sin(MAX_ANGLE) + BUBBLE / 2 + 4;
-        centerX = width - 27;
+        centerX = leftSide ? 27 : width - 27;
+        fan = leftSide ? 1 : -1;
         centerY = Math.min(Math.max(y, margin), height - margin);
     }
 
@@ -37,7 +39,7 @@ public class RadialModel {
 
     private float[] at(float angle, float radius) {
         return new float[] {
-                centerX - radius * (float) Math.cos(angle),
+                centerX + fan * radius * (float) Math.cos(angle),
                 centerY + radius * (float) Math.sin(angle)
         };
     }

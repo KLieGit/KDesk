@@ -8,6 +8,7 @@ import java.util.List;
 import com.limelight.computers.ComputerManagerListener;
 import com.limelight.computers.ComputerManagerService;
 import com.limelight.grid.AppGridAdapter;
+import com.limelight.kdesk.Launch;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
@@ -638,12 +639,17 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
                                     long id) {
                 AppObject app = (AppObject) appGridAdapter.getItem(pos);
 
-                // Only open the context menu if something is running, otherwise start it
-                if (lastRunningAppId != 0) {
-                    openContextMenu(arg1);
-                } else {
-                    ServerHelper.doStart(AppView.this, app.app, computer, managerBinder);
+                // Straight to the stream; the menu only shows if starting would close a running game
+                // (a long press still offers to quit)
+                int direct = Launch.direct(app.app.getAppId(), app.app.getAppName(), lastRunningAppId);
+                for (int i = 0; direct != 0 && i < appGridAdapter.getCount(); i++) {
+                    NvApp target = ((AppObject) appGridAdapter.getItem(i)).app;
+                    if (target.getAppId() == direct) {
+                        ServerHelper.doStart(AppView.this, target, computer, managerBinder);
+                        return;
+                    }
                 }
+                openContextMenu(arg1);
             }
         });
         UiHelper.applyStatusBarPadding(listView);

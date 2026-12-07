@@ -52,6 +52,7 @@ static const CGFloat MLSubRingRadius = 156;
     UILabel *_titleLabel;
     UISelectionFeedbackGenerator *_haptic;
     CGPoint _center;
+    CGFloat _fan;        // -1: bubbles spread leftwards (right edge), 1: rightwards
     NSInteger _parent;   // item whose sub-menu is open, or highlighted leaf
     NSInteger _child;    // highlighted sub-item, or -1
     BOOL _onParent;      // finger is on the parent bubble itself
@@ -106,14 +107,16 @@ static const CGFloat MLSubRingRadius = 156;
 }
 
 - (CGPoint)pointAtAngle:(CGFloat)angle radius:(CGFloat)radius {
-    return CGPointMake(_center.x - radius * cos(angle), _center.y + radius * sin(angle));
+    return CGPointMake(_center.x + _fan * radius * cos(angle), _center.y + radius * sin(angle));
 }
 
 - (void)showAt:(CGPoint)origin {
     CGRect bounds = self.superview.bounds;
     self.frame = bounds;
     CGFloat margin = MLSubRingRadius * sin(70.0 * M_PI / 180.0) + MLBubbleSize / 2 + 4;
-    _center = CGPointMake(bounds.size.width - 27, MIN(MAX(origin.y, margin), bounds.size.height - margin));
+    BOOL leftSide = origin.x < bounds.size.width / 2;
+    _fan = leftSide ? 1 : -1;
+    _center = CGPointMake(leftSide ? 27 : bounds.size.width - 27, MIN(MAX(origin.y, margin), bounds.size.height - margin));
     for (NSInteger i = 0; i < (NSInteger)_bubbles.count; i++) {
         _bubbles[i].center = [self pointAtAngle:[self angleForIndex:i] radius:MLRingRadius];
     }
@@ -235,7 +238,7 @@ static const CGFloat MLSubRingRadius = 156;
     CGSize _keyboardSize;
     
 #if !TARGET_OS_TV
-    UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    UIScreenEdgePanGestureRecognizer *_leftMenuSwipeRecognizer;
     UIScreenEdgePanGestureRecognizer *_menuSwipeRecognizer;
     MLRadialMenu *_radialMenu;
     UIPanGestureRecognizer *_keyboardPanRecognizer;
@@ -319,12 +322,13 @@ static const CGFloat MLSubRingRadius = 156;
     [self.view addGestureRecognizer:_playPauseTapGestureRecognizer];
 
 #else
-    _exitSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(edgeSwiped)];
-    _exitSwipeRecognizer.edges = UIRectEdgeLeft;
-    _exitSwipeRecognizer.delaysTouchesBegan = NO;
-    _exitSwipeRecognizer.delaysTouchesEnded = NO;
+    // Same menu from both sides; disconnecting is its last bubble
+    _leftMenuSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(menuSwiped:)];
+    _leftMenuSwipeRecognizer.edges = UIRectEdgeLeft;
+    _leftMenuSwipeRecognizer.delaysTouchesBegan = NO;
+    _leftMenuSwipeRecognizer.delaysTouchesEnded = NO;
     
-    [self.view addGestureRecognizer:_exitSwipeRecognizer];
+    [self.view addGestureRecognizer:_leftMenuSwipeRecognizer];
 
     _menuSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(menuSwiped:)];
     _menuSwipeRecognizer.edges = UIRectEdgeRight;
@@ -348,7 +352,7 @@ static const CGFloat MLSubRingRadius = 156;
 #if TARGET_OS_TV
     [_tipLabel setText:@"Tip: Tap the Play/Pause button on the Apple TV Remote to disconnect from your PC"];
 #else
-    [_tipLabel setText:@"Tip: Swipe from the left edge to disconnect from your PC"];
+    [_tipLabel setText:@"Tip: Swipe from the left or right edge to open the menu"];
 #endif
     
     [_tipLabel sizeToFit];
@@ -568,14 +572,8 @@ static const CGFloat MLSubRingRadius = 156;
     [self returnToMainFrame];
 }
 
-- (void)edgeSwiped {
-    Log(LOG_I, @"User swiped to end stream");
-
-    [self returnToMainFrame];
-}
-
 #if !TARGET_OS_TV
-// Right-edge swipe: show the radial menu, track the finger, run the item under it on release.
+// Side-edge swipe: show the radial menu, track the finger, run the item under it on release.
 - (void)menuSwiped:(UIScreenEdgePanGestureRecognizer *)gesture {
     CGPoint p = [gesture locationInView:self.view];
     switch (gesture.state) {

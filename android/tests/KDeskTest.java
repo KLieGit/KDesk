@@ -1,4 +1,5 @@
 import com.limelight.kdesk.Keys;
+import com.limelight.kdesk.Launch;
 import com.limelight.kdesk.RadialModel;
 
 import java.util.Arrays;
@@ -20,6 +21,8 @@ public class KDeskTest {
 
     public static void main(String[] args) {
         menu();
+        leftSide();
+        launch();
         keys();
         System.out.println("OK: " + checks + " checks");
     }
@@ -27,7 +30,7 @@ public class KDeskTest {
     // Items: 0 settings(1 child), 1 screens(3), 2 keyboard(2), 3 actions(7), 4 close (leaf)
     static RadialModel model() {
         RadialModel m = new RadialModel(new int[] {1, 3, 2, 7, 0});
-        m.showAt(200, 800, 400);
+        m.showAt(200, 800, 400, false);
         return m;
     }
 
@@ -73,8 +76,35 @@ public class KDeskTest {
 
         // Near the top of the screen the whole fan is pushed back inside
         RadialModel top = new RadialModel(new int[] {0, 0, 0});
-        top.showAt(0, 800, 400);
+        top.showAt(0, 800, 400, false);
         check(top.centerY > 170, "clamped away from the top, got " + top.centerY);
+    }
+
+    // Swiping from the left edge gives the same menu, mirrored
+    static void leftSide() {
+        RadialModel right = model(), left = model();
+        left.showAt(200, 800, 400, true);
+        same(27f, left.centerX, "menu is anchored on the left edge");
+        for (int i = 0; i < 5; i++) {
+            float[] l = left.itemPos(i), r = right.itemPos(i);
+            check(Math.abs(l[0] - (800 - r[0])) < 0.5 && l[1] == r[1], "bubble " + i + " mirrored: " + Arrays.toString(l));
+        }
+        go(left, left.itemPos(3));
+        for (int i = 0; i < 7; i++) {
+            float[] c = left.childPos(i);
+            check(c[0] >= 21 && c[0] <= 779 && c[0] > left.centerX, "action " + i + " fans to the right: " + Arrays.toString(c));
+        }
+        go(left, left.childPos(6));
+        same("[3, 6]", Arrays.toString(left.picked()), "child picked from the left side");
+    }
+
+    // Tapping a card: straight to the stream, unless it would mean closing a running game
+    static void launch() {
+        same(7, Launch.direct(7, "Playnite", 0), "nothing running: start it");
+        same(7, Launch.direct(7, "Playnite", 7), "the running app resumes without a question");
+        same(9, Launch.direct(5, "Bureau", 9), "the desktop shows the PC as it is, game left running");
+        same(9, Launch.direct(5, "Desktop", 9), "English name of the desktop too");
+        same(0, Launch.direct(7, "Playnite", 9), "another game: ask before closing the running one");
     }
 
     static void keys() {

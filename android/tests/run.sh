@@ -9,5 +9,5 @@ else BIN="$JBR/bin/"
 fi
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-"${BIN}javac" -encoding UTF-8 -d "$OUT" app/src/main/java/com/limelight/kdesk/Keys.java app/src/main/java/com/limelight/kdesk/RadialModel.java tests/KDeskTest.java
+"${BIN}javac" -encoding UTF-8 -d "$OUT" app/src/main/java/com/limelight/kdesk/Keys.java app/src/main/java/com/limelight/kdesk/RadialModel.java app/src/main/java/com/limelight/kdesk/Launch.java tests/KDeskTest.java
 "${BIN}java" -cp "$OUT" KDeskTest
