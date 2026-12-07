@@ -280,8 +280,9 @@ static UIColor* settingsAccent(void) {
 }
 
 - (void) buildLayout {
-    self.scrollView.hidden = YES;
+    // self.scrollView is the root view itself: empty it (the outlets are strong) instead of hiding it
     self.view.backgroundColor = [UIColor blackColor];
+    [self.view.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
 
     self.bitrateSlider.translatesAutoresizingMaskIntoConstraints = NO;
     self.bitrateSlider.minimumTrackTintColor = settingsAccent();
@@ -365,18 +366,27 @@ static UIColor* settingsAccent(void) {
 
     sidebar.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:sidebar];
-    [self.view addSubview:scroll];
+    // A fixed screen-sized container, so that the root scroll view never moves the layout
+    UIView* screen = [[UIView alloc] init];
+    screen.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:screen];
+    [screen addSubview:sidebar];
+    [screen addSubview:scroll];
 
-    UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
+    UILayoutGuide* frame = self.scrollView.frameLayoutGuide;
+    UILayoutGuide* safe = screen.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
+        [screen.leadingAnchor constraintEqualToAnchor:frame.leadingAnchor],
+        [screen.trailingAnchor constraintEqualToAnchor:frame.trailingAnchor],
+        [screen.topAnchor constraintEqualToAnchor:frame.topAnchor],
+        [screen.bottomAnchor constraintEqualToAnchor:frame.bottomAnchor],
         [sidebar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
         [sidebar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:10],
         [sidebar.widthAnchor constraintEqualToConstant:170],
         [scroll.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:16],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
-        [scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:screen.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:screen.bottomAnchor],
         [content.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
         [content.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-16],
         [content.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
