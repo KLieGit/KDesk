@@ -1,49 +1,47 @@
-name: IPA
+name: Screens
 
-on:
-  push:
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+on: push
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  ipa:
-    name: Build unsigned IPA
+  screens:
     runs-on: macos-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
-
-      # Not fatal: the runner image may already ship it (the download then exits 70)
-      - name: Download iOS platform
-        run: xcodebuild -downloadPlatform iOS || echo "::warning::iOS platform download failed, trying the preinstalled one"
-
-      # Unsigned on purpose: SideStore signs it on the phone
-      - name: Build app
+      - run: xcodebuild -downloadPlatform iOS || echo "::warning::platform download failed"
+      - name: Build for simulator
         shell: bash
         run: |
-          xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log
-      # Surfaces compile errors on the run page, readable without opening the logs
+          xcodebuild -project Moonlight.xcodeproj -scheme Moonlight -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log
       - name: Report errors
         if: failure()
-        run: grep -E "error:|error :|not installed|requires" build.log | sort -u | head -10 | sed 's/^/::error::/'
-
-      - name: Package IPA
+        run: grep -E "error:|error :" build.log | sort -u | head -10 | sed 's/^/::error::/'
+      - name: Screenshots
         run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
-          zip -qry KDesk.ipa Payload
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: KDesk
-          path: KDesk.ipa
-          if-no-files-found: error
+          mkdir captures
+          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
+          for model in "iPhone SE (3rd generation)" "iPhone 17" "iPhone 17 Pro Max" "iPad (A16)"; do
+            slug=$(echo "$model" | tr -c 'A-Za-z0-9\n' '-')
+            udid=$(xcrun simctl create "$slug" "$model") || { echo "$model: unavailable" >> captures/log.txt; continue; }
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$APP"
+            for screen in hosts apps settings; do
+              SIMCTL_CHILD_KDESK_SHOT=$screen xcrun simctl launch "$udid" "$ID"
+              sleep 15
+              xcrun simctl io "$udid" screenshot "captures/$slug-$screen.png"
+              if xcrun simctl terminate "$udid" "$ID"; then echo "$model $screen: ran" >> captures/log.txt; else echo "$model $screen: app was not running (crash?)" >> captures/log.txt; fi
+            done
+            xcrun simctl shutdown "$udid"
+          done
+      - name: Publish on test/captures
+        run: |
+          cd captures
+          git init -q -b test/captures
+          git add .
+          git -c user.name=ci -c user.email=ci@localhost commit -qm captures
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test/captures

@@ -1158,6 +1158,36 @@ static NSMutableSet* hostList;
     
     // Check for a pending shortcut action when appearing
     [self handlePendingShortcutAction];
+
+    // TEST BRANCH ONLY: open a given screen so CI can screenshot it
+    static BOOL shot = NO;
+    NSString* screen = NSProcessInfo.processInfo.environment[@"KDESK_SHOT"];
+    if (screen != nil && !shot) {
+        shot = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if ([screen isEqualToString:@"settings"]) {
+                [[self revealViewController] revealToggleAnimated:NO];
+            } else if ([screen isEqualToString:@"apps"]) {
+                [self->_discMan stopDiscovery];
+                TemporaryHost* host = [[TemporaryHost alloc] init];
+                host.name = @"My PC";
+                host.state = StateOnline;
+                NSMutableSet* apps = [NSMutableSet set];
+                for (NSString* name in @[@"Bureau", @"Playnite", @"Steam Big Picture"]) {
+                    TemporaryApp* app = [[TemporaryApp alloc] init];
+                    app.name = name;
+                    app.id = name;
+                    app.host = host;
+                    [apps addObject:app];
+                }
+                host.appList = apps;
+                self->_selectedHost = host;
+                [self updateTitle];
+                [self enableUpButton];
+                [self updateAppsForHost:host];
+            }
+        });
+    }
     
     [[NSNotificationCenter defaultCenter] addObserver: self
                                              selector: @selector(handleReturnToForeground)
