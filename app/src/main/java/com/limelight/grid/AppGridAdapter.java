@@ -27,8 +27,7 @@ import java.util.Set;
 @SuppressWarnings("unchecked")
 public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
     private static final int ART_WIDTH_PX = 300;
-    private static final int SMALL_WIDTH_DP = 100;
-    private static final int LARGE_WIDTH_DP = 150;
+    private static final int ART_WIDTH_DP = 180;
 
     private final ComputerDetails computer;
     private final String uniqueId;
@@ -39,7 +38,7 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
     private ArrayList<AppView.AppObject> allApps = new ArrayList<>();
 
     public AppGridAdapter(Context context, PreferenceConfiguration prefs, ComputerDetails computer, String uniqueId, boolean showHiddenApps) {
-        super(context, getLayoutIdForPreferences(prefs));
+        super(context, R.layout.app_grid_item);
 
         this.computer = computer;
         this.uniqueId = uniqueId;
@@ -73,27 +72,9 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         notifyDataSetChanged();
     }
 
-    private static int getLayoutIdForPreferences(PreferenceConfiguration prefs) {
-        if (prefs.smallIconMode) {
-            return R.layout.app_grid_item_small;
-        }
-        else {
-            return R.layout.app_grid_item;
-        }
-    }
-
     public void updateLayoutWithPreferences(Context context, PreferenceConfiguration prefs) {
         int dpi = context.getResources().getDisplayMetrics().densityDpi;
-        int dp;
-
-        if (prefs.smallIconMode) {
-            dp = SMALL_WIDTH_DP;
-        }
-        else {
-            dp = LARGE_WIDTH_DP;
-        }
-
-        double scalingDivisor = ART_WIDTH_PX / (dp * (dpi / 160.0));
+        double scalingDivisor = ART_WIDTH_PX / (ART_WIDTH_DP * (dpi / 160.0));
         if (scalingDivisor < 1.0) {
             // We don't want to make them bigger before draw-time
             scalingDivisor = 1.0;
@@ -110,9 +91,6 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
                 new MemoryAssetLoader(),
                 new DiskAssetLoader(context),
                 BitmapFactory.decodeResource(context.getResources(), R.drawable.no_app_image));
-
-        // This will trigger the view to reload with the new layout
-        setLayoutId(getLayoutIdForPreferences(prefs));
     }
 
     public void cancelQueuedOperations() {
@@ -165,14 +143,9 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
         // Let the cached asset loader handle it
         loader.populateImageView(obj.app, imgView, txtView);
 
-        if (obj.isRunning) {
-            // Show the play button overlay
-            overlayView.setImageResource(R.drawable.ic_play);
-            overlayView.setVisibility(View.VISIBLE);
-        }
-        else {
-            overlayView.setVisibility(View.GONE);
-        }
+        // Rounded corners also apply to the box art
+        parentView.setClipToOutline(true);
+        parentView.findViewById(R.id.grid_badge).setVisibility(obj.isRunning ? View.VISIBLE : View.GONE);
 
         if (obj.isHidden) {
             parentView.setAlpha(0.40f);

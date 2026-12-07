@@ -1,0 +1,1 @@
+{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"node \"$CLAUDE_PROJECT_DIR/.claude/hooks/tests-avant-de-rendre-la-main.mjs\"","timeout":120,"statusMessage":"Vérification : tests"}]}]}}

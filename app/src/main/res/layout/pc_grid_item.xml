@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
+    android:layout_width="168dp"
     android:layout_height="wrap_content"
+    android:background="@drawable/kd_card"
     android:padding="20dp">
     <RelativeLayout
         android:id="@+id/grid_image_layout"

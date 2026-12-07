@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Drawn on the 1024 grid of the iPhone icon, scaled into the visible 72dp -->
+    <group android:scaleX="0.0703125" android:scaleY="0.0703125" android:translateX="18" android:translateY="18">
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M152,240H792V356H632A84,84 0,0 0,548 440V768H336L368,640H152Z"/>
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M632,412H824A28,28 0,0 1,852 440V816A28,28 0,0 1,824 844H632A28,28 0,0 1,604 816V440A28,28 0,0 1,632 412Z"/>
+    </group>
+</vector>

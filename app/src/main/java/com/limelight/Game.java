@@ -75,7 +75,6 @@ import android.view.View.OnTouchListener;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -146,6 +145,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView notificationOverlayView;
     private int requestedNotificationOverlayVisibility = View.GONE;
     private TextView performanceOverlayView;
+    private KDeskOverlay kdesk;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -505,13 +505,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         if (prefConfig.onscreenController) {
-            // create virtual onscreen controller
-            virtualController = new VirtualController(controllerHandler,
-                    (FrameLayout)streamView.getParent(),
-                    this);
-            virtualController.refreshLayout();
-            virtualController.show();
+            setGamepadShown(true);
         }
+
+        kdesk = new KDeskOverlay(this, streamView);
 
         if (prefConfig.usbDriver) {
             // Start the USB driver
@@ -584,6 +581,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (virtualController != null) {
             // Refresh layout of OSC for possible new screen size
             virtualController.refreshLayout();
+            if (!prefConfig.onscreenController) {
+                virtualController.hide();
+            }
         }
 
         // Hide on-screen overlays in PiP mode
@@ -609,7 +609,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
                 // Restore overlays to previous state when leaving PiP
 
-                if (virtualController != null) {
+                if (virtualController != null && prefConfig.onscreenController) {
                     virtualController.show();
                 }
 
@@ -1036,6 +1036,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         super.onDestroy();
 
+        if (kdesk != null) {
+            kdesk.destroy();
+        }
+
         if (controllerHandler != null) {
             controllerHandler.destroy();
         }
@@ -1351,6 +1355,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return true;
         }
 
+        if (kdesk != null && kdesk.interceptKey(event, true,
+                keyboardTranslator.translate(event.getKeyCode(), event.getDeviceId()))) {
+            return true;
+        }
+
         boolean handled = false;
 
         if (ControllerHandler.isGameControllerDevice(event.getDevice())) {
@@ -1432,6 +1441,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return true;
         }
 
+        if (kdesk != null && kdesk.interceptKey(event, false, (short) 0)) {
+            return true;
+        }
+
         boolean handled = false;
         if (ControllerHandler.isGameControllerDevice(event.getDevice())) {
             // Always try the controller handler first, unless it's an alphanumeric keyboard device.
@@ -1500,9 +1513,60 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     public void toggleKeyboard() {
         LimeLog.info("Toggling keyboard overlay");
-        InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        inputManager.toggleSoftInput(0, 0);
+        kdesk.toggleKeyboard();
     }
+
+    //region KDesk
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return kdesk != null ? kdesk.dispatchTouch(event, super::dispatchTouchEvent) : super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (kdesk == null || !kdesk.closePanel()) {
+            super.onBackPressed();
+        }
+    }
+
+    void sendKey(short key, byte direction, byte flags) {
+        conn.sendKeyboardInput(key, direction, (byte) 0, flags);
+    }
+
+    boolean isStatsShown() {
+        return prefConfig.enablePerfOverlay;
+    }
+
+    // For this session only: the saved setting is not touched
+    void setStatsShown(boolean shown) {
+        prefConfig.enablePerfOverlay = shown;
+        performanceOverlayView.setText("");
+        performanceOverlayView.setVisibility(shown ? View.VISIBLE : View.GONE);
+    }
+
+    boolean isGamepadShown() {
+        return prefConfig.onscreenController;
+    }
+
+    // For this session only: the saved setting is not touched
+    void setGamepadShown(boolean shown) {
+        prefConfig.onscreenController = shown;
+        if (shown && virtualController == null) {
+            virtualController = new VirtualController(controllerHandler,
+                    (FrameLayout)streamView.getParent(),
+                    this);
+            virtualController.refreshLayout();
+        }
+        if (virtualController != null) {
+            if (shown) {
+                virtualController.show();
+            }
+            else {
+                virtualController.hide();
+            }
+        }
+    }
+    //endregion
 
     private byte getLiTouchTypeFromEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
@@ -2414,6 +2478,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+
+                // Start with the pointer in the middle of the streamed screen (the PC's main one by default):
+                // absolute positions are relative to that screen, so a pointer left on another monitor comes back
+                conn.sendMousePosition((short) (prefConfig.width / 2), (short) (prefConfig.height / 2),
+                        (short) prefConfig.width, (short) prefConfig.height);
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

@@ -9,6 +9,7 @@ import android.media.MediaCodecInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.app.Activity;
+import android.app.Fragment;
 import android.os.Handler;
 import android.os.Vibrator;
 import android.preference.CheckBoxPreference;
@@ -35,7 +36,9 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.UiHelper;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 public class StreamSettings extends Activity {
     private PreferenceConfiguration previousPrefs;
@@ -43,6 +46,29 @@ public class StreamSettings extends Activity {
 
     // HACK for Android 9
     static DisplayCutout displayCutoutP;
+
+    // KDesk: the categories listed on the left, and the preference groups each one shows
+    private static final int[] CATEGORY_BUTTONS = {
+            R.id.category_image, R.id.category_controls, R.id.category_sound, R.id.category_advanced
+    };
+    private static final String[][] CATEGORY_GROUPS = {
+            {"category_basic_settings"},
+            {"category_input_settings", "category_onscreen_controls", "category_gamepad_settings"},
+            {"category_audio_settings", "category_host_settings"},
+            {"category_ui_settings", "category_advanced_settings"},
+    };
+    private int selectedCategory;
+
+    private void selectCategory(int index) {
+        selectedCategory = index;
+        for (int i = 0; i < CATEGORY_BUTTONS.length; i++) {
+            findViewById(CATEGORY_BUTTONS[i]).setBackgroundColor(i == index ? 0xFF2B2B2B : 0);
+        }
+        Fragment fragment = getFragmentManager().findFragmentById(R.id.stream_settings);
+        if (fragment instanceof SettingsFragment) {
+            ((SettingsFragment) fragment).showGroups(CATEGORY_GROUPS[index]);
+        }
+    }
 
     void reloadSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -63,6 +89,13 @@ public class StreamSettings extends Activity {
         UiHelper.setLocale(this);
 
         setContentView(R.layout.activity_stream_settings);
+
+        findViewById(R.id.settings_back).setOnClickListener(v -> onBackPressed());
+        for (int i = 0; i < CATEGORY_BUTTONS.length; i++) {
+            final int index = i;
+            findViewById(CATEGORY_BUTTONS[i]).setOnClickListener(v -> selectCategory(index));
+        }
+        findViewById(CATEGORY_BUTTONS[0]).setBackgroundColor(0xFF2B2B2B);
 
         UiHelper.notifyNewRootView(this);
     }
@@ -124,6 +157,29 @@ public class StreamSettings extends Activity {
     public static class SettingsFragment extends PreferenceFragment {
         private int nativeResolutionStartIndex = Integer.MAX_VALUE;
         private boolean nativeFramerateShown = false;
+        private final List<Preference> allGroups = new ArrayList<>();
+
+        // Removed groups can't be found anymore with findPreference(), so this runs after onCreate()
+        void showGroups(String[] keys) {
+            PreferenceScreen screen = getPreferenceScreen();
+            if (screen == null) {
+                return;
+            }
+            screen.removeAll();
+            for (String key : keys) {
+                for (Preference group : allGroups) {
+                    if (key.equals(group.getKey())) {
+                        screen.addPreference(group);
+                    }
+                }
+            }
+        }
+
+        @Override
+        public void onActivityCreated(Bundle savedInstanceState) {
+            super.onActivityCreated(savedInstanceState);
+            showGroups(CATEGORY_GROUPS[((StreamSettings) getActivity()).selectedCategory]);
+        }
 
         private void setValue(String preferenceKey, String value) {
             ListPreference pref = (ListPreference) findPreference(preferenceKey);
@@ -667,6 +723,11 @@ public class StreamSettings extends Activity {
                     return true;
                 }
             });
+
+            allGroups.clear();
+            for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                allGroups.add(screen.getPreference(i));
+            }
         }
     }
 }

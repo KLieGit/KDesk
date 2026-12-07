@@ -5,10 +5,15 @@
         AppBaseTheme from BOTH res/values/styles.xml and
         res/values-v21/styles.xml on API 21+ devices.
     -->
-    <style name="AppBaseTheme" parent="android:Theme.Material">
-        <!-- API 21 theme customizations can go here. -->
-        <item name="android:statusBarColor">#212121</item>
-        <item name="android:navigationBarColor">#212121</item>
+    <style name="KDeskBase" parent="android:Theme.Material">
+        <item name="android:colorAccent">#E0293B</item>
+        <item name="android:colorControlActivated">#E0293B</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
+    <style name="AppBaseTheme" parent="KDeskBase">
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
     </style>
 
 </resources>
