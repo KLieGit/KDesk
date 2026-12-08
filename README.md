@@ -39,12 +39,17 @@ First, install Sunshine on the PC and create its login.
 |---|---|
 | Swipe from the **left or right** edge, keep your finger down, slide to a bubble, release | Use the menu |
 | Choose the last bubble, **Close session** | Disconnect |
-| Tap with three fingers | Open or close the keyboard |
+| Pinch | Zoom |
+| Tap with three fingers | Middle click |
+| Tap, touch again and slide (trackpad mode) | Drag a window |
+
+The phone can be held upright or sideways.
 
 The menu has:
 
 - **Remote monitor**: screen 1, 2 or 3 of the PC
 - **Keyboard and gamepad**: keyboard, on-screen gamepad
+- **Free mouse (for games)**: on Desktop, the pointer otherwise stays on the screen you see
 - **Actions**: Task Manager, Alt+Tab, Start menu, File Explorer, show desktop, lock, close window
 - **Session settings**: statistics
 - **Close session**

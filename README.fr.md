@@ -39,12 +39,17 @@ D'abord, installez Sunshine sur le PC et créez son identifiant.
 |---|---|
 | Glisser depuis le bord **gauche ou droit**, garder le doigt, aller sur une bulle, relâcher | Utiliser le menu |
 | Choisir la dernière bulle, **Fermer la session** | Se déconnecter |
-| Toucher avec trois doigts | Ouvrir ou fermer le clavier |
+| Pincer | Zoomer |
+| Toucher avec trois doigts | Clic du milieu |
+| Toucher, reposer le doigt et glisser (mode pavé tactile) | Déplacer une fenêtre |
+
+Le téléphone peut être tenu droit ou couché.
 
 Le menu contient :
 
 - **Moniteur distant** : écran 1, 2 ou 3 du PC
 - **Clavier et manette** : clavier, manette à l'écran
+- **Souris libre (pour les jeux)** : sur le Bureau, sinon le pointeur reste sur l'écran affiché
 - **Actions** : gestionnaire des tâches, Alt+Tab, menu Démarrer, explorateur de fichiers, bureau, verrouillage, fermer la fenêtre
 - **Paramètres de session** : statistiques
 - **Fermer la session**
