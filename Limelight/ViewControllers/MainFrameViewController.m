@@ -931,7 +931,7 @@ static NSMutableSet* hostList;
     CGFloat space = self.collectionView.bounds.size.height - inset.top - inset.bottom;
     CGFloat top = floor(MAX(0, (space - flow.itemSize.height) / 2));
     if (flow.sectionInset.top != top || flow.sectionInset.left != 16) {
-        flow.sectionInset = UIEdgeInsetsMake(top, 16, 0, 16);
+        flow.sectionInset = UIEdgeInsetsMake(top, 16, top, 16);
     }
 
     // The PC list is laid out by hand: redo it when the phone is turned
