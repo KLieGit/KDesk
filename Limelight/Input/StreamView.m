@@ -157,6 +157,11 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     });
 }
 
+// Without this, iOS takes three-finger taps for undo/copy while the keyboard is open
+- (UIEditingInteractionConfiguration)editingInteractionConfiguration API_AVAILABLE(ios(13.0)) {
+    return UIEditingInteractionConfigurationNone;
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
     // Fingers on the on-screen gamepad are not a click
     return [self getCurrentOscState] == OnScreenControlsLevelOff;
