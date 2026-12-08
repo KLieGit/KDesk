@@ -14,8 +14,12 @@
 #import "RelativeTouchHandler.h"
 #import "AbsoluteTouchHandler.h"
 #import "KeyboardInputField.h"
+#import <AVFoundation/AVFoundation.h>
 
 static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
+
+@interface StreamView () <UIGestureRecognizerDelegate>
+@end
 
 @implementation StreamView {
     OnScreenControls* onScreenControls;
@@ -97,6 +101,11 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         [onScreenControls setLevel:level];
     }
     
+    UITapGestureRecognizer *middleClick = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(middleClicked)];
+    middleClick.numberOfTouchesRequired = 3;
+    middleClick.delegate = self;
+    [self addGestureRecognizer:middleClick];
+    
     // It would be nice to just use GCMouse on iOS 14+ and the older API on iOS 13
     // but unfortunately that isn't possible today. GCMouse doesn't recognize many
     // mice correctly, but UIKit does. We will register for both and ignore UIKit
@@ -136,6 +145,40 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
     // This is critical to ensure keyboard events are delivered to this
     // StreamView and not our parent UIView, especially on tvOS.
     [self becomeFirstResponder];
+}
+
+#if !TARGET_OS_TV
+// Three-finger tap: the mouse's middle button (the keyboard is in the menu)
+- (void)middleClicked {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_MIDDLE);
+        usleep(100 * 1000);
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
+    });
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    // Fingers on the on-screen gamepad are not a click
+    return [self getCurrentOscState] == OnScreenControlsLevelOff;
+}
+#endif
+
+// Turning the phone: the video layer is only sized when the stream starts
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGSize video = [self getVideoAreaSize];
+    for (CALayer *layer in self.layer.sublayers) {
+        if ([layer isKindOfClass:[AVSampleBufferDisplayLayer class]]) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            layer.position = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+            layer.bounds = CGRectMake(0, 0, video.width, video.height);
+            [CATransaction commit];
+        }
+    }
+#if !TARGET_OS_TV
+    [onScreenControls relayout];
+#endif
 }
 
 - (void)startInteractionTimer {
@@ -357,20 +400,11 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
 #endif
     
     if (![onScreenControls handleTouchDownEvent:touches]) {
-        // We still inform the touch handler even if we're going trigger the
-        // keyboard activation gesture. This is important to ensure the touch
-        // handler has a consistent view of touch events to correctly suppress
-        // activation of one or two finger gestures when a three finger gesture
-        // is triggered.
         [touchHandler touchesBegan:touches withEvent:event];
-        
-        if ([[event allTouches] count] == 3) {
-            [self toggleKeyboard];
-        }
     }
 }
 
-// Opens or closes the on-screen keyboard (3-finger tap, or the radial menu)
+// Opens or closes the on-screen keyboard (radial menu, or the button on its bar)
 - (void)toggleKeyboard {
     if (isInputingText) {
         Log(LOG_D, @"Closing the keyboard");
@@ -956,6 +990,8 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
         }
     }
 #endif
+    // Keys only while a modifier is held (shortcuts); otherwise the characters themselves
+    BOOL modified = keysDown.count > 0;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
         // If the text became empty, we know the user pressed the backspace key.
         if ([inputText isEqual:@""]) {
@@ -968,8 +1004,8 @@ static const double X1_MOUSE_SPEED_DIVISOR = 2.5;
             // Check if any characters exist which can't be represented in a basic key event
             for (int i = 1; i < [inputText length]; i++) {
                 struct KeyEvent event = [KeyboardSupport translateKeyEvent:[inputText characterAtIndex:i] withModifierFlags:0];
-                if (event.keycode == 0) {
-                    // We found an unknown key, so send the entire string as UTF-8
+                if (!modified || event.keycode == 0) {
+                    // Plain typing, or an unknown key, so send the entire string as UTF-8
                     const char* utf8String = [inputText UTF8String];
                     
                     // Skip the first character which is our sentinel

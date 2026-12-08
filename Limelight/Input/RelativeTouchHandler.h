@@ -14,6 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 -(id)initWithView:(StreamView*)view;
 
+// The pointer stays on the streamed screen (desktop); games need it free
++(void)setConfined:(BOOL)confined;
++(BOOL)isConfined;
+
 @end
 
 NS_ASSUME_NONNULL_END

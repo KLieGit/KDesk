@@ -13,6 +13,8 @@
 static const int REFERENCE_WIDTH = 1280;
 static const int REFERENCE_HEIGHT = 720;
 
+static BOOL confined;
+
 @implementation RelativeTouchHandler {
     CGPoint touchLocation, originalLocation;
     BOOL touchMoved;
@@ -26,6 +28,14 @@ static const int REFERENCE_HEIGHT = 720;
 #endif
     
     UIView* view;
+}
+
++ (void)setConfined:(BOOL)value {
+    confined = value;
+}
+
++ (BOOL)isConfined {
+    return confined;
 }
 
 - (id)initWithView:(StreamView*)view {
@@ -85,6 +95,11 @@ static const int REFERENCE_HEIGHT = 720;
         UITouch *touch = [[event allTouches] anyObject];
         CGPoint currentLocation = [touch locationInView:view];
         
+        // A trembling tap must not move the pointer, or double clicks miss
+        if (!touchMoved && !isDragging && ![self isConfirmedMove:currentLocation from:originalLocation]) {
+            return;
+        }
+        
         if (touchLocation.x != currentLocation.x ||
             touchLocation.y != currentLocation.y)
         {
@@ -92,7 +107,12 @@ static const int REFERENCE_HEIGHT = 720;
             int deltaY = (currentLocation.y - touchLocation.y) * (REFERENCE_HEIGHT / view.bounds.size.height);
             
             if (deltaX != 0 || deltaY != 0) {
-                LiSendMouseMoveEvent(deltaX, deltaY);
+                if (confined) {
+                    LiSendMouseMoveAsMousePositionEvent(deltaX, deltaY, REFERENCE_WIDTH, REFERENCE_HEIGHT);
+                }
+                else {
+                    LiSendMouseMoveEvent(deltaX, deltaY);
+                }
                 touchLocation = currentLocation;
                 
                 // If we've moved far enough to confirm this wasn't just human/machine error,
@@ -107,14 +127,14 @@ static const int REFERENCE_HEIGHT = 720;
         CGPoint secondLocation = [[[[event allTouches] allObjects] objectAtIndex:1] locationInView:view];
         
         CGPoint avgLocation = CGPointMake((firstLocation.x + secondLocation.x) / 2, (firstLocation.y + secondLocation.y) / 2);
+        // Until both fingers have really travelled it may be a right click or a pinch
+        if (!touchMoved && hypot(avgLocation.x - originalLocation.x, avgLocation.y - originalLocation.y) < 10) {
+            return;
+        }
+        touchMoved = true;
+        
         if (touchLocation.y != avgLocation.y) {
             LiSendHighResScrollEvent((avgLocation.y - touchLocation.y) * 10);
-        }
-
-        // If we've moved far enough to confirm this wasn't just human/machine error,
-        // mark it as such.
-        if ([self isConfirmedMove:firstLocation from:originalLocation]) {
-            touchMoved = true;
         }
         
         touchLocation = avgLocation;

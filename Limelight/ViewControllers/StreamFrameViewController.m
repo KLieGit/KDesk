@@ -12,6 +12,8 @@
 #import "StreamManager.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#import "RelativeTouchHandler.h"
+#import <UIKit/UIGestureRecognizerSubclass.h>
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -196,7 +198,7 @@ static const CGFloat MLSubRingRadius = 156;
         [_titleLabel sizeToFit];
         CGRect f = _titleLabel.frame;
         f.size = CGSizeMake(f.size.width + 24, 32);
-        f.origin = CGPointMake((self.bounds.size.width - f.size.width) / 2, 12);
+        f.origin = CGPointMake((self.bounds.size.width - f.size.width) / 2, self.superview.safeAreaInsets.top + 12);
         _titleLabel.frame = f;
     }
 }
@@ -214,6 +216,99 @@ static const CGFloat MLSubRingRadius = 156;
         return _items[_parent][@"children"][_child][@"action"];
     }
     return (_onParent && _parent >= 0) ? _items[_parent][@"action"] : nil;
+}
+@end
+
+// Two fingers in trackpad mode: pinching zooms the picture, dragging moves it when it is zoomed
+// or partly under the keyboard. Otherwise it fails and the fingers scroll the PC. Never both.
+@interface MLTwoFingerRecognizer : UIGestureRecognizer
+@property (nonatomic, copy) BOOL (^wantsDrag)(void);
+@property (nonatomic, copy) BOOL (^allowsZoom)(void);
+@property (nonatomic, readonly) CGFloat factor; // spread since the last call
+@property (nonatomic, readonly) CGPoint focus;  // middle of the fingers
+@property (nonatomic, readonly) CGPoint delta;  // its movement since the last call
+@end
+
+@implementation MLTwoFingerRecognizer {
+    NSMutableArray<UITouch *> *_fingers;
+    CGFloat _startDistance, _distance;
+    CGPoint _startCenter, _center;
+}
+
+- (void)reset {
+    [super reset];
+    _fingers = nil;
+}
+
+- (void)measure:(CGFloat *)distance center:(CGPoint *)center {
+    CGPoint a = [_fingers[0] locationInView:self.view];
+    CGPoint b = [_fingers[1] locationInView:self.view];
+    *distance = hypot(a.x - b.x, a.y - b.y);
+    *center = CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (_fingers == nil) {
+        _fingers = [NSMutableArray array];
+    }
+    NSUInteger before = _fingers.count;
+    [_fingers addObjectsFromArray:touches.allObjects];
+    if (_fingers.count == 2 && before < 2) {
+        [self measure:&_startDistance center:&_startCenter];
+        _distance = _startDistance;
+        _center = _startCenter;
+    } else if (_fingers.count > 2 && self.state == UIGestureRecognizerStatePossible) {
+        self.state = UIGestureRecognizerStateFailed;
+    }
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (_fingers.count < 2) {
+        return;
+    }
+    CGFloat distance;
+    CGPoint center;
+    [self measure:&distance center:&center];
+
+    if (self.state == UIGestureRecognizerStatePossible) {
+        // Same rule as Zoom.gesture() in the Android app, which has the tests
+        CGFloat spread = fabs(distance - _startDistance);
+        CGFloat travel = hypot(center.x - _startCenter.x, center.y - _startCenter.y);
+        const CGFloat slop = 10;
+        BOOL drag = travel > slop && travel > spread;
+        if (!drag && !(spread > 2 * slop && spread > travel)) {
+            return;
+        }
+        if (!(drag ? self.wantsDrag() : self.allowsZoom())) {
+            self.state = UIGestureRecognizerStateFailed;
+            return;
+        }
+        self.state = UIGestureRecognizerStateBegan;
+    } else {
+        self.state = UIGestureRecognizerStateChanged;
+    }
+
+    _factor = _distance > 0 ? distance / _distance : 1;
+    _focus = center;
+    _delta = CGPointMake(center.x - _center.x, center.y - _center.y);
+    _distance = distance;
+    _center = center;
+}
+
+- (void)finishWith:(UIGestureRecognizerState)state {
+    if (self.state == UIGestureRecognizerStatePossible) {
+        self.state = UIGestureRecognizerStateFailed;
+    } else if (self.state == UIGestureRecognizerStateBegan || self.state == UIGestureRecognizerStateChanged) {
+        self.state = state;
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self finishWith:UIGestureRecognizerStateEnded];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self finishWith:UIGestureRecognizerStateCancelled];
 }
 @end
 
@@ -236,6 +331,10 @@ static const CGFloat MLSubRingRadius = 156;
     UIScrollView *_scrollView;
     BOOL _userIsInteracting;
     CGSize _keyboardSize;
+    CGSize _layoutSize;
+    CGFloat _zoomScale;   // pinch zoom in trackpad mode
+    CGPoint _zoomOffset;  // of the zoomed picture's centre
+    CGFloat _shift;       // how far the keyboard pushed the picture up (negative)
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_leftMenuSwipeRecognizer;
@@ -277,6 +376,11 @@ static const CGFloat MLSubRingRadius = 156;
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     
     _settings = [[[DataManager alloc] init] getSettings];
+    _zoomScale = 1;
+#if !TARGET_OS_TV
+    // On the desktop the pointer stays on the screen being watched; games need it free
+    [RelativeTouchHandler setConfined:[@[@"desktop", @"bureau"] containsObject:self.streamConfig.appName.lowercaseString]];
+#endif
     
     _stageLabel = [[UILabel alloc] init];
     [_stageLabel setUserInteractionEnabled:NO];
@@ -325,19 +429,29 @@ static const CGFloat MLSubRingRadius = 156;
     // Same menu from both sides; disconnecting is its last bubble
     _leftMenuSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(menuSwiped:)];
     _leftMenuSwipeRecognizer.edges = UIRectEdgeLeft;
-    _leftMenuSwipeRecognizer.delaysTouchesBegan = NO;
+    _leftMenuSwipeRecognizer.delaysTouchesBegan = YES; // the swipe must not move the PC pointer
     _leftMenuSwipeRecognizer.delaysTouchesEnded = NO;
     
     [self.view addGestureRecognizer:_leftMenuSwipeRecognizer];
 
     _menuSwipeRecognizer = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(menuSwiped:)];
     _menuSwipeRecognizer.edges = UIRectEdgeRight;
-    _menuSwipeRecognizer.delaysTouchesBegan = NO;
+    _menuSwipeRecognizer.delaysTouchesBegan = YES;
     _menuSwipeRecognizer.delaysTouchesEnded = NO;
 
     [self.view addGestureRecognizer:_menuSwipeRecognizer];
 
-    // Only enabled while the keyboard is open (see keyboardWillChangeFrame:)
+    // Touch mode: pinch zoom is the scroll view's. Trackpad mode: ours, which also drags
+    if (!_settings.absoluteTouchMode) {
+        __weak StreamFrameViewController *weakSelf = self;
+        MLTwoFingerRecognizer *twoFingers = [[MLTwoFingerRecognizer alloc] initWithTarget:self action:@selector(twoFingers:)];
+        twoFingers.delaysTouchesEnded = NO;
+        twoFingers.wantsDrag = ^BOOL { return [weakSelf wantsDrag]; };
+        twoFingers.allowsZoom = ^BOOL { return [weakSelf allowsZoom]; };
+        [self.view addGestureRecognizer:twoFingers];
+    }
+
+    // Only enabled in touch mode while the keyboard is open (see keyboardWillChangeFrame:)
     _keyboardPanRecognizer = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(keyboardPanned:)];
     _keyboardPanRecognizer.minimumNumberOfTouches = 2;
     _keyboardPanRecognizer.maximumNumberOfTouches = 2;
@@ -445,24 +559,92 @@ static const CGFloat MLSubRingRadius = 156;
     CGFloat videoBottom = (height + videoHeight) / 2;
     _keyboardMaxShift = keyboardHeight > 0 ? MAX(0, MIN(keyboardHeight, videoBottom - (height - keyboardHeight))) : 0;
 
-    _keyboardPanRecognizer.enabled = _keyboardMaxShift > 0;
+    _keyboardPanRecognizer.enabled = _scrollView != nil && _keyboardMaxShift > 0;
     _scrollView.scrollEnabled = _keyboardMaxShift == 0; // its two-finger pan would steal ours
 
-    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
-    CGAffineTransform t = CGAffineTransformMakeTranslation(0, -_keyboardMaxShift);
+    _shift = -_keyboardMaxShift;
     NSTimeInterval duration = [[notification.userInfo objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
     [UIView animateWithDuration:duration animations:^{
-        content.transform = t;
+        [self placeStream];
     }];
 }
 
 - (void)keyboardPanned:(UIPanGestureRecognizer *)gesture {
-    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
-    CGFloat y = content.transform.ty + [gesture translationInView:self.view].y;
-    content.transform = CGAffineTransformMakeTranslation(0, MAX(-_keyboardMaxShift, MIN(0, y)));
+    _shift = MAX(-_keyboardMaxShift, MIN(0, _shift + [gesture translationInView:self.view].y));
+    [self placeStream];
     [gesture setTranslation:CGPointZero inView:self.view];
 }
+
+- (BOOL)allowsZoom {
+    // Two thumbs on the on-screen gamepad are not a pinch
+    return [_streamView getCurrentOscState] == OnScreenControlsLevelOff;
+}
+
+- (BOOL)wantsDrag {
+    return _keyboardMaxShift > 0 || (_zoomScale > 1 && [self allowsZoom]);
+}
+
+- (void)twoFingers:(MLTwoFingerRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan && gesture.state != UIGestureRecognizerStateChanged) {
+        return;
+    }
+    CGSize size = self.view.bounds.size;
+    CGFloat scale = [self allowsZoom] ? MAX(1, MIN(5, _zoomScale * gesture.factor)) : 1;
+    CGFloat ratio = scale / _zoomScale;
+    _zoomScale = scale;
+
+    // The point between the fingers stays under them
+    CGFloat x = gesture.focus.x - size.width / 2;
+    CGFloat y = gesture.focus.y - size.height / 2 - _shift;
+    CGFloat maxX = (scale - 1) * size.width / 2;
+    CGFloat maxY = (scale - 1) * size.height / 2;
+    _zoomOffset.x = MAX(-maxX, MIN(maxX, x - (x - _zoomOffset.x) * ratio + gesture.delta.x));
+    CGFloat wantedY = y - (y - _zoomOffset.y) * ratio + gesture.delta.y;
+    _zoomOffset.y = MAX(-maxY, MIN(maxY, wantedY));
+    // What the zoomed picture can't absorb slides it above the keyboard
+    _shift = MAX(-_keyboardMaxShift, MIN(0, _shift + wantedY - _zoomOffset.y));
+    [self placeStream];
+}
 #endif
+
+- (void)placeStream {
+    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
+    content.transform = CGAffineTransformMake(_zoomScale, 0, 0, _zoomScale, _zoomOffset.x, _zoomOffset.y + _shift);
+}
+
+- (void)resetZoom {
+    _zoomScale = 1;
+    _zoomOffset = CGPointZero;
+    _scrollView.zoomScale = 1;
+    [self placeStream];
+}
+
+// Turning the phone: start again from the whole screen
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGSize size = self.view.bounds.size;
+    if (CGSizeEqualToSize(size, _layoutSize)) {
+        return;
+    }
+    _layoutSize = size;
+    [self resetZoom];
+
+    // bounds and center, not frame: the keyboard may have a transform on the view
+    UIView *content = _scrollView ? (UIView *)_scrollView : (UIView *)_streamView;
+    content.bounds = CGRectMake(0, 0, size.width, size.height);
+    content.center = CGPointMake(size.width / 2, size.height / 2);
+    if (_scrollView) {
+        _streamView.frame = content.bounds;
+        _scrollView.contentSize = size;
+    }
+
+    _stageLabel.center = CGPointMake(size.width / 2, size.height / 2);
+    _spinner.center = CGPointMake(size.width / 2, size.height / 2 - _stageLabel.frame.size.height - _spinner.frame.size.height);
+    _tipLabel.numberOfLines = 0;
+    CGSize tip = [_tipLabel sizeThatFits:CGSizeMake(size.width - 32, CGFLOAT_MAX)];
+    _tipLabel.bounds = CGRectMake(0, 0, tip.width, tip.height);
+    _tipLabel.center = CGPointMake(size.width / 2, size.height * 0.9);
+}
 
 - (void)updateStatsOverlay {
     NSString* overlayText = [self->_streamMan getStatsOverlayText];
@@ -508,7 +690,11 @@ static const CGFloat MLSubRingRadius = 156;
                                            _overlayView.frame.size.height)];
         [_overlayView setText:text];
         [_overlayView sizeToFit];
-        [_overlayView setCenter:CGPointMake(self.view.frame.size.width / 2, _overlayView.frame.size.height / 2)];
+        CGFloat top = 0;
+        if (@available(iOS 11.0, tvOS 11.0, *)) {
+            top = self.view.safeAreaInsets.top;
+        }
+        [_overlayView setCenter:CGPointMake(self.view.frame.size.width / 2, top + _overlayView.frame.size.height / 2)];
         [_overlayView setHidden:NO];
     }
     else {
@@ -637,17 +823,25 @@ static const CGFloat MLSubRingRadius = 156;
         @{@"icon": @"gamecontroller",
           @"title": gamepadShown ? @"Masquer la manette" : @"Afficher la manette",
           @"action": ^{
+              [weakSelf resetZoom];
               [support setOscEnabled:!gamepadShown];
               [view setOnScreenControlsLevel:gamepadShown ? OnScreenControlsLevelOff : OnScreenControlsLevelFull];
           }},
     ];
 
+    NSMutableArray *session = [NSMutableArray arrayWithObject:
+        @{@"icon": @"chart.bar",
+          @"title": (_statsUpdateTimer != nil) ? @"Masquer les statistiques" : @"Afficher les statistiques",
+          @"action": ^{ [weakSelf toggleStatsOverlay]; }}];
+    if (!_settings.absoluteTouchMode) {
+        BOOL confined = [RelativeTouchHandler isConfined];
+        [session addObject:@{@"icon": @"cursorarrow",
+                             @"title": confined ? @"Souris libre (pour les jeux)" : @"Souris limitée à cet écran",
+                             @"action": ^{ [RelativeTouchHandler setConfined:!confined]; }}];
+    }
+
     return @[
-        @{@"icon": @"gearshape", @"title": @"Paramètres de session", @"children": @[
-            @{@"icon": @"chart.bar",
-              @"title": (_statsUpdateTimer != nil) ? @"Masquer les statistiques" : @"Afficher les statistiques",
-              @"action": ^{ [weakSelf toggleStatsOverlay]; }},
-        ]},
+        @{@"icon": @"gearshape", @"title": @"Paramètres de session", @"children": session},
         @{@"icon": @"display", @"title": @"Sélectionner le moniteur distant", @"children": screens},
         @{@"icon": @"keyboard", @"title": @"Clavier et manette", @"children": keyboardItems},
         @{@"icon": @"bolt.fill", @"title": @"Actions", @"children": actions},

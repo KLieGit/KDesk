@@ -17,6 +17,10 @@
 @implementation SettingsViewController {
     NSInteger _bitrate;
     NSInteger _lastSelectedResolutionIndex;
+    NSMutableArray<UIStackView*>* _choiceRows;
+    NSArray<NSLayoutConstraint*>* _wideLayout;
+    NSArray<NSLayoutConstraint*>* _uprightLayout;
+    NSArray<NSLayoutConstraint*>* _activeLayout;
 }
 
 @dynamic overrideUserInterfaceStyle;
@@ -99,9 +103,14 @@ BOOL isCustomResolution(CGSize res) {
     // Get the size of the screen with and without safe area insets
     UIWindow *window = UIApplication.sharedApplication.windows.firstObject;
     CGFloat screenScale = window.screen.scale;
-    CGFloat safeAreaWidth = (window.frame.size.width - window.safeAreaInsets.left - window.safeAreaInsets.right) * screenScale;
-    CGFloat fullScreenWidth = window.frame.size.width * screenScale;
-    CGFloat fullScreenHeight = window.frame.size.height * screenScale;
+    // The stream is always wider than tall, even when the settings are read with the phone upright
+    BOOL upright = window.frame.size.height > window.frame.size.width;
+    CGFloat longSide = MAX(window.frame.size.width, window.frame.size.height);
+    CGFloat notch = window.safeAreaInsets.top > 24 ? window.safeAreaInsets.top : 0;
+    CGFloat sides = upright ? 2 * notch : window.safeAreaInsets.left + window.safeAreaInsets.right;
+    CGFloat safeAreaWidth = (longSide - sides) * screenScale;
+    CGFloat fullScreenWidth = longSide * screenScale;
+    CGFloat fullScreenHeight = MIN(window.frame.size.width, window.frame.size.height) * screenScale;
     
     self.resolutionDisplayView.layer.cornerRadius = 10;
     self.resolutionDisplayView.clipsToBounds = YES;
@@ -237,7 +246,9 @@ static UIColor* settingsAccent(void) {
     label.textColor = [UIColor whiteColor];
     label.font = [UIFont systemFontOfSize:15];
     label.numberOfLines = 2;
-    [label.widthAnchor constraintEqualToConstant:132].active = YES;
+    NSLayoutConstraint* labelWidth = [label.widthAnchor constraintEqualToConstant:132];
+    labelWidth.priority = UILayoutPriorityDefaultHigh; // upright, the label takes the whole line
+    labelWidth.active = YES;
 
     UIStackView* row = [[UIStackView alloc] initWithArrangedSubviews:[@[label] arrayByAddingObjectsFromArray:views]];
     row.axis = UILayoutConstraintAxisHorizontal;
@@ -253,7 +264,16 @@ static UIColor* settingsAccent(void) {
     }
     control.translatesAutoresizingMaskIntoConstraints = NO;
     control.apportionsSegmentWidthsByContent = YES;
-    return [self rowWithTitle:title views:@[control]];
+    // Seven resolutions have to fit on a small phone
+    [control setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:12]} forState:UIControlStateNormal];
+    UIStackView* row = [self rowWithTitle:title views:@[control]];
+    row.layoutMarginsRelativeArrangement = YES;
+    row.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(8, 0, 8, 0);
+    if (_choiceRows == nil) {
+        _choiceRows = [NSMutableArray array];
+    }
+    [_choiceRows addObject:row];
+    return row;
 }
 
 // A No/Yes selector shown as a switch; the selector stays the value that gets saved
@@ -375,6 +395,18 @@ static UIColor* settingsAccent(void) {
 
     UILayoutGuide* frame = self.scrollView.frameLayoutGuide;
     UILayoutGuide* safe = screen.safeAreaLayoutGuide;
+    // Wide: categories beside the settings. Upright: above them
+    _wideLayout = @[
+        [sidebar.widthAnchor constraintEqualToConstant:170],
+        [scroll.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:16],
+        [scroll.topAnchor constraintEqualToAnchor:screen.topAnchor],
+    ];
+    _uprightLayout = @[
+        [sidebar.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
+        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
+        [scroll.topAnchor constraintEqualToAnchor:sidebar.bottomAnchor],
+    ];
+
     [NSLayoutConstraint activateConstraints:@[
         [screen.leadingAnchor constraintEqualToAnchor:frame.leadingAnchor],
         [screen.trailingAnchor constraintEqualToAnchor:frame.trailingAnchor],
@@ -382,10 +414,7 @@ static UIColor* settingsAccent(void) {
         [screen.bottomAnchor constraintEqualToAnchor:frame.bottomAnchor],
         [sidebar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
         [sidebar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:10],
-        [sidebar.widthAnchor constraintEqualToConstant:170],
-        [scroll.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:16],
         [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
-        [scroll.topAnchor constraintEqualToAnchor:screen.topAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:screen.bottomAnchor],
         [content.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:16],
         [content.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-16],
@@ -393,6 +422,29 @@ static UIColor* settingsAccent(void) {
         [content.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
         [content.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
     ]];
+    [self fitOrientation];
+}
+
+- (void) fitOrientation {
+    BOOL upright = self.view.bounds.size.height > self.view.bounds.size.width;
+    NSArray<NSLayoutConstraint*>* wanted = upright ? _uprightLayout : _wideLayout;
+    if (wanted == nil || wanted == _activeLayout) {
+        return;
+    }
+    if (_activeLayout != nil) {
+        [NSLayoutConstraint deactivateConstraints:_activeLayout];
+    }
+    [NSLayoutConstraint activateConstraints:wanted];
+    _activeLayout = wanted;
+    for (UIStackView* row in _choiceRows) {
+        row.axis = upright ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+        row.alignment = upright ? UIStackViewAlignmentFill : UIStackViewAlignmentCenter;
+    }
+}
+
+- (void) viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self fitOrientation];
 }
 #endif
 

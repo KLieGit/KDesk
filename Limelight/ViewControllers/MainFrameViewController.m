@@ -933,6 +933,14 @@ static NSMutableSet* hostList;
     if (flow.sectionInset.top != top || flow.sectionInset.left != 16) {
         flow.sectionInset = UIEdgeInsetsMake(top, 16, 0, 16);
     }
+
+    // The PC list is laid out by hand: redo it when the phone is turned
+    CGFloat width = self.view.bounds.size.width;
+    if (hostScrollView != nil && hostScrollView.frame.size.width != width) {
+        CGFloat y = self.navigationController.navigationBar.frame.origin.y + self.navigationController.navigationBar.frame.size.height;
+        hostScrollView.frame = CGRectMake(0, y, width, self.view.bounds.size.height / 2);
+        [self updateHosts];
+    }
 }
 #endif
 
@@ -970,8 +978,8 @@ static NSMutableSet* hostList;
     [self disableUpButton];
     
     // Settings take the whole screen. No swipe to open them: horizontal swipes scroll the apps.
-    CGSize screen = UIScreen.mainScreen.bounds.size;
-    self.revealViewController.rearViewRevealWidth = MAX(screen.width, screen.height);
+    // A negative width means "the screen's width minus that", whichever way the phone is held
+    self.revealViewController.rearViewRevealWidth = -0.5;
     self.revealViewController.rearViewRevealOverdraw = 0;
     self.revealViewController.rearViewRevealDisplacement = 0;
     

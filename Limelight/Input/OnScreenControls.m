@@ -121,18 +121,7 @@ static float L3_Y;
     _swapABXY = streamConfig.swapABXYButtons;
     
     _iPad = ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad);
-    _controlArea = CGRectMake(0, 0, _view.frame.size.width, _view.frame.size.height);
-    if (_iPad)
-    {
-        // Cut down the control area on an iPad so the controls are more reachable
-        _controlArea.size.height = _view.frame.size.height / 2.0;
-        _controlArea.origin.y = _view.frame.size.height - _controlArea.size.height;
-    }
-    else
-    {
-        _controlArea.origin.x = _controlArea.size.width * EDGE_WIDTH;
-        _controlArea.size.width -= _controlArea.origin.x * 2;
-    }
+    [self computeControlArea];
     
     _aButton = [CALayer layer];
     _bButton = [CALayer layer];
@@ -156,6 +145,30 @@ static float L3_Y;
     _rightStick = [CALayer layer];
     
     return self;
+}
+
+- (void) computeControlArea {
+    CGSize size = _view.bounds.size;
+    _controlArea = CGRectMake(0, 0, size.width, size.height);
+    if (_iPad)
+    {
+        // Cut down the control area on an iPad so the controls are more reachable
+        _controlArea.size.height = size.height / 2.0;
+        _controlArea.origin.y = size.height - _controlArea.size.height;
+    }
+    else
+    {
+        _controlArea.origin.x = _controlArea.size.width * EDGE_WIDTH;
+        _controlArea.size.width -= _controlArea.origin.x * 2;
+    }
+}
+
+- (void) relayout {
+    CGRect before = _controlArea;
+    [self computeControlArea];
+    if (_visible && !CGRectEqualToRect(before, _controlArea)) {
+        [self updateControls];
+    }
 }
 
 - (void) show {
