@@ -1,6 +1,7 @@
 import com.limelight.kdesk.Keys;
 import com.limelight.kdesk.Launch;
 import com.limelight.kdesk.RadialModel;
+import com.limelight.kdesk.TapDrag;
 import com.limelight.kdesk.Zoom;
 
 import java.util.Arrays;
@@ -27,6 +28,7 @@ public class KDeskTest {
         keys();
         typing();
         zoom();
+        tapDrag();
         System.out.println("OK: " + checks + " checks");
     }
 
@@ -146,6 +148,80 @@ public class KDeskTest {
         same(Zoom.PINCH, Zoom.gesture(17, 2, 8), "spreading the fingers zooms");
         same(Zoom.UNDECIDED, Zoom.gesture(16, 8, 8), "one finger still, the other pulling: wait one more instant");
         same(Zoom.PINCH, Zoom.gesture(24, 12, 8), "then it zooms");
+    }
+
+    /** Records what the PC receives; the pending release runs when elapse() is called */
+    static class FakeMouse implements TapDrag.Mouse {
+        String got = "";
+        Runnable pending;
+
+        public void button(boolean down) {
+            got += down ? "down " : "up ";
+        }
+
+        public void later(Runnable r, int ms) {
+            pending = r;
+        }
+
+        public void forget(Runnable r) {
+            if (pending == r) {
+                pending = null;
+            }
+        }
+
+        void elapse() {
+            if (pending != null) {
+                Runnable r = pending;
+                pending = null;
+                r.run();
+            }
+        }
+    }
+
+    // Trackpad gestures, in the order the touch code calls them
+    static void tapDrag() {
+        FakeMouse m = new FakeMouse();
+        TapDrag t = new TapDrag(m);
+        t.fingerDown();
+        t.fingerUp();
+        t.tap();
+        m.elapse();
+        same("down up ", m.got, "one tap is one click");
+
+        m = new FakeMouse();
+        t = new TapDrag(m);
+        t.tap();
+        t.fingerDown();
+        check(t.dragging(), "touching again right after a tap holds the button");
+        m.elapse();
+        same("down ", m.got, "the button stays down while the window is dragged");
+        t.fingerUp();
+        same("down up ", m.got, "lifting drops the window, without a second press (it would maximize it)");
+
+        m = new FakeMouse();
+        t = new TapDrag(m);
+        t.tap();
+        t.fingerDown();
+        t.fingerUp();
+        t.tap();
+        m.elapse();
+        same("down up down up ", m.got, "two quick taps are a double click");
+
+        m = new FakeMouse();
+        t = new TapDrag(m);
+        t.tap();
+        t.fingerDown();
+        t.secondFinger();
+        same("down up ", m.got, "a second finger lets go (scroll or right click)");
+
+        m = new FakeMouse();
+        t = new TapDrag(m);
+        t.tap();
+        m.elapse();
+        t.fingerDown();
+        check(!t.dragging(), "touching later only moves the pointer");
+        t.fingerUp();
+        same("down up ", m.got, "and presses nothing");
     }
 
     static void keys() {

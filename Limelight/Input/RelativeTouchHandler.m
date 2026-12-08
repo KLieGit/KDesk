@@ -19,6 +19,10 @@ static BOOL confined;
     CGPoint touchLocation, originalLocation;
     BOOL touchMoved;
     BOOL isDragging;
+    // Like a laptop touchpad: a tap holds the left button for an instant,
+    // and a finger put back right then drags with it (TapDrag.java has the tests)
+    BOOL tapHeld;
+    BOOL tapDragging;
     NSTimer* dragTimer;
     NSUInteger peakTouchCount;
     
@@ -61,6 +65,26 @@ static BOOL confined;
     return hypotf(originalPoint.x - currentPoint.x, originalPoint.y - currentPoint.y) >= 5;
 }
 
+- (void)cancelTapRelease {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(releaseTap) object:nil];
+}
+
+- (void)releaseTap {
+    [self cancelTapRelease];
+    if (tapHeld || tapDragging) {
+        tapHeld = tapDragging = NO;
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+    }
+}
+
+- (void)tap {
+    [self releaseTap];
+    Log(LOG_D, @"Sending left mouse button press");
+    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+    tapHeld = YES;
+    [self performSelector:@selector(releaseTap) withObject:nil afterDelay:0.25];
+}
+
 - (void)onDragStart:(NSTimer*)timer {
     if (!touchMoved && !isDragging){
         isDragging = true;
@@ -74,7 +98,12 @@ static BOOL confined;
     if ([[event allTouches] count] == 1) {
         UITouch *touch = [[event allTouches] anyObject];
         originalLocation = touchLocation = [touch locationInView:view];
-        if (!isDragging) {
+        if (tapHeld) {
+            [self cancelTapRelease];
+            tapHeld = NO;
+            tapDragging = YES;
+        }
+        else if (!isDragging) {
             dragTimer = [NSTimer scheduledTimerWithTimeInterval:0.650
                                                      target:self
                                                    selector:@selector(onDragStart:)
@@ -83,6 +112,7 @@ static BOOL confined;
         }
     }
     else if ([[event allTouches] count] == 2) {
+        [self releaseTap]; // scrolling or right clicking, not dragging
         CGPoint firstLocation = [[[[event allTouches] allObjects] objectAtIndex:0] locationInView:view];
         CGPoint secondLocation = [[[[event allTouches] allObjects] objectAtIndex:1] locationInView:view];
         
@@ -144,6 +174,10 @@ static BOOL confined;
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
     [dragTimer invalidate];
     dragTimer = nil;
+    if (tapDragging) {
+        // End of the drag; if the finger never moved this tap is the second click of a double click
+        [self releaseTap];
+    }
     if (isDragging) {
         isDragging = false;
         LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
@@ -160,18 +194,7 @@ static BOOL confined;
                 LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
             });
         } else if (peakTouchCount == 1) {
-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
-                if (!self->isDragging){
-                    Log(LOG_D, @"Sending left mouse button press");
-                    
-                    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
-                    
-                    // Wait 100 ms to simulate a real button press
-                    usleep(100 * 1000);
-                }
-                self->isDragging = false;
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-            });
+            [self tap];
         }
     }
     
@@ -193,6 +216,9 @@ static BOOL confined;
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
     [dragTimer invalidate];
     dragTimer = nil;
+    if (tapDragging) {
+        [self releaseTap];
+    }
     if (isDragging) {
         isDragging = false;
         LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);

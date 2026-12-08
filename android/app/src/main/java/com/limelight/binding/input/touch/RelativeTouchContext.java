@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 
+import com.limelight.kdesk.TapDrag;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -30,6 +31,7 @@ public class RelativeTouchContext implements TouchContext {
     private final View targetView;
     private final PreferenceConfiguration prefConfig;
     private final Handler handler;
+    private final TapDrag tapDrag; // KDesk: tap, touch again and slide to drag (left button only)
 
     private final Runnable dragTimerRunnable = new Runnable() {
         @Override
@@ -102,6 +104,26 @@ public class RelativeTouchContext implements TouchContext {
         this.targetView = view;
         this.prefConfig = prefConfig;
         this.handler = new Handler(Looper.getMainLooper());
+        this.tapDrag = new TapDrag(new TapDrag.Mouse() {
+            @Override
+            public void button(boolean down) {
+                if (down) {
+                    RelativeTouchContext.this.conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+                } else {
+                    RelativeTouchContext.this.conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+                }
+            }
+
+            @Override
+            public void later(Runnable r, int ms) {
+                handler.postDelayed(r, ms);
+            }
+
+            @Override
+            public void forget(Runnable r) {
+                handler.removeCallbacks(r);
+            }
+        });
     }
 
     @Override
@@ -162,8 +184,11 @@ public class RelativeTouchContext implements TouchContext {
             distanceMoved = 0;
 
             if (actionIndex == 0) {
+                tapDrag.fingerDown();
                 // Start the timer for engaging a drag
-                startDragTimer();
+                if (!tapDrag.dragging()) {
+                    startDragTimer();
+                }
             }
         }
 
@@ -182,9 +207,17 @@ public class RelativeTouchContext implements TouchContext {
 
         byte buttonIndex = getMouseButtonIndex();
 
+        if (actionIndex == 0) {
+            tapDrag.fingerUp();
+        }
+
         if (confirmedDrag) {
             // Raise the button after a drag
             conn.sendMouseButtonUp(buttonIndex);
+        }
+        else if (isTap(eventTime) && buttonIndex == MouseButtonPacket.BUTTON_LEFT)
+        {
+            tapDrag.tap();
         }
         else if (isTap(eventTime))
         {
@@ -309,6 +342,7 @@ public class RelativeTouchContext implements TouchContext {
 
         // Cancel the drag timer
         cancelDragTimer();
+        tapDrag.fingerUp();
 
         // If it was a confirmed drag, we'll need to raise the button now
         if (confirmedDrag) {
@@ -324,6 +358,9 @@ public class RelativeTouchContext implements TouchContext {
     @Override
     public void setPointerCount(int pointerCount) {
         this.pointerCount = pointerCount;
+        if (pointerCount > 1) {
+            tapDrag.secondFinger();
+        }
 
         if (pointerCount > maxPointerCountInGesture) {
             maxPointerCountInGesture = pointerCount;
