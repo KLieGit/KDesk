@@ -469,10 +469,16 @@ class KDeskOverlay {
             pinchStartX = pinchX = x;
             pinchStartY = pinchY = y;
         } else if (action == MotionEvent.ACTION_MOVE && !Float.isNaN(pinchStart)) {
-            if (!zooming && !panning && (Math.abs(distance - pinchStart) > 2 * slop
-                    || zoom.scale > 1 && Math.hypot(x - pinchStartX, y - pinchStartY) > slop)) {
-                zooming = true;
-                cancel(event, next);
+            if (!zooming && !panning) {
+                int what = Zoom.gesture(Math.abs(distance - pinchStart),
+                        (float) Math.hypot(x - pinchStartX, y - pinchStartY), slop);
+                if (what == Zoom.PINCH || what == Zoom.DRAG && zoom.scale > 1) {
+                    zooming = true;
+                    cancel(event, next);
+                } else if (what == Zoom.DRAG) {
+                    // Scrolling the PC (or sliding above the keyboard): no zoom until the fingers lift
+                    pinchStart = Float.NaN;
+                }
             }
             if (zooming && pinchDistance > 0) {
                 int width = streamView.getWidth(), height = streamView.getHeight();
@@ -495,9 +501,8 @@ class KDeskOverlay {
     private boolean pan(MotionEvent event, TouchTarget next) {
         int action = event.getActionMasked();
         if (event.getPointerCount() >= 3 && panning) {
-            // Three fingers still toggle the keyboard
+            // A third finger while sliding is not a middle click
             swallowGesture = true;
-            closeKeyboard();
             return true;
         }
         if (event.getPointerCount() != 2 || onKeyboardArea(inRoot(event, 0)[1])) {
@@ -508,7 +513,8 @@ class KDeskOverlay {
             panStartY = y;
             panStartShift = shift;
         } else if (action == MotionEvent.ACTION_MOVE && !Float.isNaN(panStartY)) {
-            if (!panning && Math.abs(y - panStartY) > slop) {
+            // While the pinch has not made up its mind, wait
+            if (!panning && Float.isNaN(pinchStart) && Math.abs(y - panStartY) > slop) {
                 panning = true;
                 cancel(event, next);
             }

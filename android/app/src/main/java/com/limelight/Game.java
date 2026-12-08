@@ -2149,8 +2149,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (event.getFlags() & MotionEvent.FLAG_CANCELED) == 0)) {
                         // All fingers up
                         if (event.getEventTime() - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
-                            // This is a 3 finger tap to bring up the keyboard
-                            toggleKeyboard();
+                            // KDesk: a 3 finger tap is the middle click (the keyboard is in the menu)
+                            conn.sendMouseButtonDown(MouseButtonPacket.BUTTON_MIDDLE);
+                            streamView.postDelayed(() -> conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_MIDDLE), 100);
                             return true;
                         }
                     }

@@ -29,6 +29,23 @@ public class Zoom {
         y = Math.max(height * (1 - scale), Math.min(0, y + dy));
     }
 
+    public static final int UNDECIDED = 0, PINCH = 1, DRAG = 2;
+
+    /**
+     * What two fingers are doing, so that scrolling and zooming never both react.
+     * The caller keeps the first answer for the whole gesture.
+     *
+     * @param spread how much the distance between the fingers has changed
+     * @param travel how far their middle point has moved
+     * @param slop   movement a still finger may make
+     */
+    public static int gesture(float spread, float travel, float slop) {
+        if (travel > slop && travel > spread) {
+            return DRAG;
+        }
+        return spread > 2 * slop && spread > travel ? PINCH : UNDECIDED;
+    }
+
     public void reset() {
         scale = 1;
         x = 0;

@@ -138,6 +138,14 @@ public class KDeskTest {
         check(z.scale == Zoom.MAX, "zoom is capped");
         z.pinch(0.01f, 400, 200, 800, 400);
         check(z.scale == 1 && z.x == 0 && z.y == 0, "pinching back restores the whole screen: " + z.scale + " " + z.x);
+
+        // Two fingers: scrolling the PC and zooming never both react (touch slop 8)
+        same(Zoom.UNDECIDED, Zoom.gesture(3, 4, 8), "a two-finger tap is neither");
+        same(Zoom.DRAG, Zoom.gesture(5, 9, 8), "fingers moving together scroll, even if they drift apart a little");
+        same(Zoom.DRAG, Zoom.gesture(20, 40, 8), "a long scroll is not a zoom because the spread grew");
+        same(Zoom.PINCH, Zoom.gesture(17, 2, 8), "spreading the fingers zooms");
+        same(Zoom.UNDECIDED, Zoom.gesture(16, 8, 8), "one finger still, the other pulling: wait one more instant");
+        same(Zoom.PINCH, Zoom.gesture(24, 12, 8), "then it zooms");
     }
 
     static void keys() {

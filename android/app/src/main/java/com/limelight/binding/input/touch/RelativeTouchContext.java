@@ -249,8 +249,9 @@ public class RelativeTouchContext implements TouchContext {
             checkForConfirmedMove(eventX, eventY);
             checkForConfirmedScroll();
 
-            // We only send moves and drags for the primary touch point
-            if (actionIndex == 0) {
+            // We only send moves and drags for the primary touch point. KDesk: not before it is
+            // clearly a move, or a trembling tap shifts the pointer and breaks double clicks
+            if (actionIndex == 0 && (confirmedMove || confirmedDrag)) {
                 int deltaX = eventX - lastTouchX;
                 int deltaY = eventY - lastTouchY;
 
