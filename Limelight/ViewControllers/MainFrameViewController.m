@@ -31,6 +31,7 @@
 #import "SettingsViewController.h"
 #else
 #import <sys/utsname.h>
+#import <Network/Network.h>
 #endif
 
 #import <VideoToolbox/VideoToolbox.h>
@@ -955,7 +956,25 @@ static NSMutableSet* hostList;
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-        
+
+    // A new network (home Wi-Fi to 5G, Tailscale coming up): look for the PCs again at once
+    // instead of waiting for the user to poke the app
+    static nw_path_monitor_t pathMonitor;
+    if (pathMonitor == nil) {
+        pathMonitor = nw_path_monitor_create();
+        __block BOOL firstUpdate = YES; // the first report is the current state, not a change
+        __weak typeof(self) weakSelf = self;
+        nw_path_monitor_set_update_handler(pathMonitor, ^(nw_path_t path) {
+            if (firstUpdate) {
+                firstUpdate = NO;
+                return;
+            }
+            [weakSelf networkChanged];
+        });
+        nw_path_monitor_set_queue(pathMonitor, dispatch_get_main_queue());
+        nw_path_monitor_start(pathMonitor);
+    }
+
 #if !TARGET_OS_TV
     // Two icon buttons on the right: change PC and settings
     _settingsItem = _settingsButton;
@@ -1089,6 +1108,16 @@ static NSMutableSet* hostList;
     [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
 }
 #endif
+
+- (void)networkChanged
+{
+    if (_background) {
+        return; // coming back to the foreground refreshes everything anyway
+    }
+    [_discMan stopDiscovery];
+    [_discMan resetDiscoveryState];
+    [_discMan startDiscovery];
+}
 
 -(void)beginForegroundRefresh
 {

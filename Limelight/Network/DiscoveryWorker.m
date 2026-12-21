@@ -92,27 +92,25 @@ static const float POLL_RATE = 2.0f; // Poll every 2 seconds
     // Give the PC 2 tries to respond before declaring it offline if we've seen it before.
     // If this is an unknown PC, update the status after 1 attempt to get the UI refreshed quickly.
     for (int i = 0; i < (_host.state == StateUnknown ? 1 : 2); i++) {
-        for (NSString *address in addresses) {
-            if (self.cancelled) {
-                // Get out without updating the status because
-                // it might not have finished checking the various
-                // addresses
-                return;
-            }
-            
-            ServerInfoResponse* serverInfoResp = [self requestInfoAtAddress:address cert:_host.serverCert];
-            receivedResponse = [self checkResponse:serverInfoResp];
-            if (receivedResponse) {
-                _host.activeAddress = address;
-                [serverInfoResp populateHost:_host];
-                
-                // Update the database using the response
-                DataManager *dataManager = [[DataManager alloc] init];
-                [dataManager updateHost:_host];
-                break;
-            }
+        if (self.cancelled) {
+            // Get out without updating the status because
+            // it might not have finished checking the various
+            // addresses
+            return;
         }
-        
+
+        NSString *address = nil;
+        ServerInfoResponse* serverInfoResp = [self probeAddresses:addresses address:&address];
+        if (serverInfoResp != nil) {
+            receivedResponse = YES;
+            _host.activeAddress = address;
+            [serverInfoResp populateHost:_host];
+
+            // Update the database using the response
+            DataManager *dataManager = [[DataManager alloc] init];
+            [dataManager updateHost:_host];
+        }
+
         if (receivedResponse) {
             Log(LOG_D, @"Received serverinfo response on try %d", i);
             break;
@@ -125,12 +123,52 @@ static const float POLL_RATE = 2.0f; // Poll every 2 seconds
     }
 }
 
-- (ServerInfoResponse*) requestInfoAtAddress:(NSString*)address cert:(NSData*)cert {
+// Asks every address at once and returns the first good answer, so a dead address (the home
+// network, when away) never makes a slow one (Tailscale waking up) wait behind it.
+- (ServerInfoResponse*) probeAddresses:(NSArray*)addresses address:(NSString**)goodAddress {
+    // A PC not seen online yet gets longer to answer: a cold VPN tunnel needs a few seconds
+    BOOL fastFail = _host.state == StateOnline;
+    NSObject* lock = [[NSObject alloc] init];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block ServerInfoResponse* found = nil;
+    __block NSString* foundAddress = nil;
+    __block NSUInteger pending = addresses.count;
+
+    if (pending == 0) {
+        return nil;
+    }
+
+    for (NSString *address in addresses) {
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            ServerInfoResponse* response = [self requestInfoAtAddress:address cert:self->_host.serverCert fastFail:fastFail];
+            BOOL good = [self checkResponse:response];
+            @synchronized (lock) {
+                BOOL first = good && found == nil;
+                if (first) {
+                    found = response;
+                    foundAddress = address;
+                }
+                pending--;
+                if (first || (pending == 0 && found == nil)) {
+                    dispatch_semaphore_signal(done);
+                }
+            }
+        });
+    }
+
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    @synchronized (lock) {
+        *goodAddress = foundAddress;
+        return found;
+    }
+}
+
+- (ServerInfoResponse*) requestInfoAtAddress:(NSString*)address cert:(NSData*)cert fastFail:(BOOL)fastFail {
     HttpManager* hMan = [[HttpManager alloc] initWithAddress:address httpsPort:0 serverCert:cert];
     ServerInfoResponse* response = [[ServerInfoResponse alloc] init];
     [hMan executeRequestSynchronously:[HttpRequest requestForResponse:response
-                                                       withUrlRequest:[hMan newServerInfoRequest:true]
-                                       fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+                                                       withUrlRequest:[hMan newServerInfoRequest:fastFail]
+                                       fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest:fastFail]]];
     return response;
 }
 
