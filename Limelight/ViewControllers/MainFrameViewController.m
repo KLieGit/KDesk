@@ -31,10 +31,10 @@
 #import "SettingsViewController.h"
 #else
 #import <sys/utsname.h>
-#import <Network/Network.h>
 #endif
 
 #import <VideoToolbox/VideoToolbox.h>
+#import <Network/Network.h>
 
 #include <Limelight.h>
 

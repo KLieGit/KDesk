@@ -318,6 +318,7 @@ static const CGFloat MLSubRingRadius = 156;
 static BOOL interrupted;
 static BOOL resuming;
 static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
+static int resumeTries;  // restarts in a row that showed no picture
 
 @implementation StreamFrameViewController {
     ControllerSupport *_controllerSupport;
@@ -341,6 +342,8 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
     CGPoint _zoomOffset;  // of the zoomed picture's centre
     CGFloat _shift;       // how far the keyboard pushed the picture up (negative)
     BOOL _videoShown;
+    BOOL _suspended;      // stream stopped while the app was away, waiting for the user's return
+    NSTimer *_resumeTimer; // a restarted stream that shows nothing is started again
 #if !TARGET_OS_TV
     UIBackgroundTaskIdentifier _backgroundTask;
 #endif
@@ -359,6 +362,17 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
     interrupted = NO;
     resuming = was;
     return was;
+}
+
+// A restarted session that is still black after a while: close it and start it once more
+- (void)resumeStalled {
+    _resumeTimer = nil;
+    if (!_videoShown && resumeTries < 2) {
+        resumeTries++;
+        Log(LOG_W, @"No picture after restarting the session, trying again (%d)", resumeTries);
+        interrupted = YES;
+        [self returnToMainFrame];
+    }
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -395,6 +409,10 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
     _zoomScale = 1;
     if (!resuming) {
         remoteScreen = 0;
+        resumeTries = 0;
+    }
+    if (resuming) {
+        _resumeTimer = [NSTimer scheduledTimerWithTimeInterval:15 target:self selector:@selector(resumeStalled) userInfo:nil repeats:NO];
     }
 #if !TARGET_OS_TV
     _backgroundTask = UIBackgroundTaskInvalid;
@@ -557,6 +575,8 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
     if (parent == nil) {
         [_controllerSupport cleanup];
         [UIApplication sharedApplication].idleTimerDisabled = NO;
+        [_resumeTimer invalidate];
+        _resumeTimer = nil;
         [_streamMan stopStream];
         if (_inactivityTimer != nil) {
             [_inactivityTimer invalidate];
@@ -767,6 +787,10 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
 #if !TARGET_OS_TV
     [self endBackgroundTask];
 #endif
+    if (_suspended) {
+        _suspended = NO;
+        [self returnToMainFrame]; // the home screen then starts the same session again
+    }
 }
 
 #if !TARGET_OS_TV
@@ -784,9 +808,13 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
     }
     Log(LOG_I, @"Suspending the stream until the app comes back");
     interrupted = YES;
+    _suspended = YES;
     [_inactivityTimer invalidate];
     _inactivityTimer = nil;
-    [self returnToMainFrame];
+    // Not going home yet: iOS does not finish that transition in the background and leaves a
+    // black screen. The stream stops here; the way home is taken when the user is back.
+    [_streamMan stopStream];
+    _streamMan = nil;
     // A moment for the disconnection to leave the phone
     UIBackgroundTaskIdentifier task = _backgroundTask;
     _backgroundTask = UIBackgroundTaskInvalid;
@@ -1194,6 +1222,9 @@ static int remoteScreen; // PC screen chosen in the menu, 0 = the first one
         return;
     }
     _videoShown = YES;
+    resumeTries = 0;
+    [_resumeTimer invalidate];
+    _resumeTimer = nil;
 
     if (resuming && remoteScreen > 0) {
         [_streamView sendKeyCombo:@[@0xA2, @0xA4, @0xA0, @(0x70 + remoteScreen)]];
