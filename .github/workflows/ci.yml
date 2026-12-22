@@ -2,6 +2,9 @@ name: IPA
 
 on:
   push:
+    branches: ['**']
+    tags: ['ios-v*', 'anydesk-v*']
+    paths-ignore: ['pc/**', 'android/**', 'maquette/**', '**.md', '.github/workflows/linux.yml', '.github/workflows/windows.yml', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:

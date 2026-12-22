@@ -206,17 +206,17 @@ jobs:
       matrix:
         include:
           - image: ubuntu:22.04
-            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 fonts-dejavu-core
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 libxfixes3 fonts-dejavu-core
           - image: ubuntu:24.04
-            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2t64 fonts-dejavu-core
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2t64 libxfixes3 fonts-dejavu-core
           - image: debian:12
-            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 fonts-dejavu-core
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 libxfixes3 fonts-dejavu-core
           - image: fedora:latest
             install: dnf install -qy xorg-x11-server-Xvfb ImageMagick xwininfo mesa-libGL mesa-libEGL mesa-dri-drivers libglvnd-opengl fontconfig alsa-lib dejavu-sans-fonts
           - image: archlinux:latest
-            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb imagemagick xorg-xwininfo mesa libglvnd fontconfig alsa-lib ttf-dejavu
+            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb imagemagick xorg-xwininfo mesa libglvnd libxfixes fontconfig alsa-lib ttf-dejavu
           - image: opensuse/tumbleweed
-            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libOpenGL0 fontconfig libasound2 dejavu-fonts tar gzip
+            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libglvnd libXfixes3 fontconfig libasound2 dejavu-fonts tar gzip
     steps:
       - name: Install what a desktop has
         run: ${{ matrix.install }}
