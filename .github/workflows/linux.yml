@@ -216,7 +216,7 @@ jobs:
           - image: archlinux:latest
             install: pacman -Syu --noconfirm --quiet xorg-server-xvfb imagemagick xorg-xwininfo mesa libglvnd libxfixes fontconfig alsa-lib ttf-dejavu
           - image: opensuse/tumbleweed
-            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libglvnd libXfixes3 fontconfig libasound2 dejavu-fonts tar gzip
+            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libglvnd libXfixes3 libcom_err2 fontconfig libasound2 dejavu-fonts tar gzip
     steps:
       - name: Install what a desktop has
         run: ${{ matrix.install }}
