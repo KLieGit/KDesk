@@ -8,7 +8,8 @@ namespace KDesk {
 void noteKeyFrame();
 
 // Floating bar above the stream window: screens 1/2/3, paste, full screen, close,
-// and a button that folds it into a small handle, only visible under the mouse.
+// and a button that folds it away. Folded, the whole bar comes back while the
+// pointer is at the top of the stream; the same button then keeps it open.
 // After a screen change, a loading panel stays up until the new picture arrives.
 // It's a plain owned Win32 window, so it works with every video renderer and
 // gets its messages from SDL's own message pump. It never takes the focus.
@@ -27,7 +28,8 @@ public:
 private:
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void paint(HDC dc);
-    void setOpacity(BYTE alpha);
+    void tickFolded();
+    int streamTop() const;
     void showLoading(int screen);
     void placeLoading();
     void paintLoading(HDC dc);
@@ -41,6 +43,7 @@ private:
     std::function<void(Action)> m_OnAction;
     int m_Dpi = 96;
     int m_Active = -1;  // unknown until a screen is picked
+    bool m_Peek = false;   // folded, but shown because the pointer is up there
     static bool s_Folded;  // kept from one session to the next while KDesk runs
     HWND m_Loading = nullptr;
     unsigned m_KeyFramesAtClick = 0;

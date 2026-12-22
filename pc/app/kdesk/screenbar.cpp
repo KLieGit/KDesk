@@ -13,7 +13,7 @@ static std::atomic<unsigned> s_KeyFrames{0};
 static const int kButtons = 6;
 static const int kButtonW = 52, kButtonH = 40, kPad = 6, kGap = 10;
 static const int kFold = kButtons, kFoldW = 30;        // the fold button follows the others
-static const int kHandleW = 56, kHandleH = 16;         // all that is left once folded
+static const int kReachW = 400, kReachH = 12;         // where the pointer calls it back
 
 bool ScreenBar::s_Folded = false;
 
@@ -34,9 +34,11 @@ ScreenBar::ScreenBar(HWND owner, std::function<void(Action)> onAction)
     wc.lpszClassName = kLoadingClass;
     RegisterClassW(&wc);
 
-    m_Window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED, kClassName, L"", WS_POPUP,
+    m_Window = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kClassName, L"", WS_POPUP,
                                0, 0, 0, 0, owner, nullptr, wc.hInstance, this);
     reposition();
+    // Polling, so it doesn't depend on which window the mouse messages go to
+    SetTimer(m_Window, 1, 100, nullptr);
 }
 
 ScreenBar::~ScreenBar()
@@ -81,20 +83,54 @@ void ScreenBar::reposition()
     POINT origin = { 0, 0 };
     ClientToScreen(m_Owner, &origin);
 
-    int w = px(s_Folded ? kHandleW : 2 * kPad + kButtons * kButtonW + kGap + kFoldW);
-    int h = px(s_Folded ? kHandleH : 2 * kPad + kButtonH);
+    int w = px(2 * kPad + kButtons * kButtonW + kGap + kFoldW);
+    int h = px(2 * kPad + kButtonH);
     SetWindowRgn(m_Window, CreateRoundRectRgn(0, 0, w + 1, h + 1, px(18), px(18)), TRUE);
-    // Alpha 1, not 0: an entirely transparent window would no longer get the mouse
-    setOpacity(s_Folded ? 1 : 255);
-    SetWindowPos(m_Window, HWND_TOP, origin.x + (client.right - w) / 2, origin.y + px(s_Folded ? 0 : 8), w, h,
-                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    bool shown = !s_Folded || m_Peek;
+    SetWindowPos(m_Window, HWND_TOP, origin.x + (client.right - w) / 2, streamTop() + px(8), w, h,
+                 SWP_NOACTIVATE | (shown ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     InvalidateRect(m_Window, nullptr, FALSE);
     placeLoading();
 }
 
-void ScreenBar::setOpacity(BYTE alpha)
+// The highest point the pointer can reach over the stream. In full screen it may be
+// confined to the picture, below the black band of a screen with another shape.
+int ScreenBar::streamTop() const
 {
-    SetLayeredWindowAttributes(m_Window, 0, alpha, LWA_ALPHA);
+    POINT origin = { 0, 0 };
+    ClientToScreen(m_Owner, &origin);
+    RECT clip;
+    return GetClipCursor(&clip) && clip.top > origin.y ? clip.top : origin.y;
+}
+
+void ScreenBar::tickFolded()
+{
+    POINT p;
+    if (!s_Folded || IsIconic(m_Owner) || !GetCursorPos(&p)) {
+        return;
+    }
+
+    RECT area;
+    if (m_Peek) {
+        // Stay while the pointer is on the bar or just around it
+        GetWindowRect(m_Window, &area);
+        area.top = streamTop();
+        InflateRect(&area, px(24), 0);
+        area.bottom += px(24);
+    }
+    else {
+        RECT client;
+        GetClientRect(m_Owner, &client);
+        POINT origin = { 0, 0 };
+        ClientToScreen(m_Owner, &origin);
+        int mid = origin.x + client.right / 2;
+        area = { mid - px(kReachW / 2), streamTop(), mid + px(kReachW / 2), streamTop() + px(kReachH) };
+    }
+
+    if (bool(PtInRect(&area, p)) != m_Peek) {
+        m_Peek = !m_Peek;
+        reposition();
+    }
 }
 
 void ScreenBar::showLoading(int screen)
@@ -197,12 +233,7 @@ void ScreenBar::paint(HDC dc)
     HGDIOBJ oldPen = SelectObject(dc, GetStockObject(DC_PEN));
     HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
 
-    if (s_Folded) {
-        SetTextColor(dc, RGB(242, 243, 246));
-        DrawTextW(dc, L"\xE70D", 1, &all, DT_CENTER | DT_VCENTER | DT_SINGLELINE);  // ChevronDown
-    }
-
-    for (int i = 0; !s_Folded && i <= kFold; i++) {
+    for (int i = 0; i <= kFold; i++) {
         RECT r = buttonRect(i);
         bool active = i == m_Active;
         bool close = i == Close;
@@ -231,7 +262,8 @@ void ScreenBar::paint(HDC dc)
         else {
             // Paste, FullScreen, ChromeClose
             const wchar_t* glyph = i == Paste ? L"\xE77F" : i == FullScreen ? L"\xE740"
-                                 : i == kFold ? L"\xE70E" : L"\xE8BB";  // ChevronUp
+                                 : i == kFold ? (s_Folded ? L"\xE718" : L"\xE70E")  // Pin, ChevronUp
+                                 : L"\xE8BB";
             SelectObject(dc, icons);
             DrawTextW(dc, glyph, 1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
@@ -274,27 +306,19 @@ LRESULT CALLBACK ScreenBar::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
 
     case WM_TIMER:
-        self->tickLoading();
-        return 0;
-
-    case WM_MOUSEMOVE:
-        if (s_Folded && hwnd == self->m_Window) {
-            self->setOpacity(255);
-            TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, hwnd, 0 };
-            TrackMouseEvent(&track);
+        if (hwnd == self->m_Window) {
+            self->tickFolded();
         }
-        return 0;
-
-    case WM_MOUSELEAVE:
-        if (s_Folded) {
-            self->setOpacity(1);
+        else {
+            self->tickLoading();
         }
         return 0;
 
     case WM_LBUTTONUP: {
         int button = self->buttonAt({ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-        if (s_Folded || button == kFold) {
+        if (button == kFold) {
             s_Folded = !s_Folded;
+            self->m_Peek = false;
             self->reposition();
         }
         else if (button >= 0) {

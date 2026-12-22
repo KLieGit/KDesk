@@ -53,9 +53,8 @@ int main()
             size_t before = got.size();
             SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(x, r.bottom / 2));
             if (got.size() > before && (order.empty() || order.back() != got.back())) order.push_back(got.back());
-            RECT now; GetClientRect(w, &now);
-            if (now.bottom < r.bottom) {   // reached the fold button: unfold and stop
-                SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(1, 1));
+            if (!IsWindowVisible(w)) {   // reached the fold button: reopen and stop
+                SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(x, r.bottom / 2));
                 break;
             }
         }
@@ -73,38 +72,46 @@ int main()
         CHECK(second.left != first.left);
         CHECK(abs((second.left + second.right) / 2 - (origin.x + client.right / 2)) <= 1);
 
-        // The last button of the bar folds it away; it reports no action
+        // Folding hides the whole bar: nothing left to see or to click on the remote screen
         GetClientRect(w, &r);
         RECT open; GetWindowRect(w, &open);
+        POINT saved; GetCursorPos(&saved);
+        auto wait0 = [&](int ms) { DWORD end = GetTickCount() + ms; while (GetTickCount() < end) { pump(); Sleep(10); } };
+        POINT top = {0, 0}; ClientToScreen(owner, &top);
+        RECT cr; GetClientRect(owner, &cr);
+        int mid = top.x + cr.right / 2;
+        SetForegroundWindow(owner);
+        SetCursorPos(mid, top.y + 200);
+        int foldX = r.right * 349 / 364;
         size_t before = got.size();
-        for (int x = r.right - 1; x > 0; x -= 2) {
-            SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(x, r.bottom / 2));
-            RECT now; GetWindowRect(w, &now);
-            if (now.bottom - now.top < open.bottom - open.top) break;
-            got.resize(before);   // the sweep crosses Close first
-        }
-        RECT folded; GetWindowRect(w, &folded);
-        CHECK(folded.bottom - folded.top <= (open.bottom - open.top) / 2);
-        CHECK(folded.right - folded.left <= (open.right - open.left) / 4);
-        CHECK(got.size() == before);
+        SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(foldX, r.bottom / 2));
+        wait0(300);
+        CHECK(!IsWindowVisible(w));
+        bar.reposition();                       // moving the stream window keeps it folded
+        CHECK(!IsWindowVisible(w));
+        // The real pointer goes to the top, well beside the centre: the whole bar comes back
+        SetCursorPos(mid + 100, top.y + 2);
+        wait0(400);
         CHECK(IsWindowVisible(w));
-        bar.reposition();   // moving the stream window keeps it folded
-        RECT again; GetWindowRect(w, &again);
-        CHECK(again.bottom - again.top == folded.bottom - folded.top);
-        auto alpha = [&]() { BYTE a = 255; DWORD f = 0; if (!GetLayeredWindowAttributes(w, nullptr, &a, &f)) a = 255; return (int)a; };
-        CHECK(alpha() <= 1);                 // nothing to see at rest
-        SendMessageW(w, WM_MOUSEMOVE, 0, MAKELPARAM(5, 5));
-        CHECK(alpha() == 255);               // shows under the mouse
-        snapshot(w, "out\\screenbar-folded.bmp");
-        SendMessageW(w, WM_MOUSELEAVE, 0, 0);
-        CHECK(alpha() <= 1);
-        // A click on the handle brings the whole bar back
-        SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM((folded.right - folded.left) / 2, (folded.bottom - folded.top) / 2));
-        RECT back; GetWindowRect(w, &back);
-        CHECK(back.right - back.left == open.right - open.left);
-        CHECK(back.bottom - back.top == open.bottom - open.top);
-        CHECK(got.size() == before);
-        CHECK(alpha() == 255);               // the open bar stays visible
+        RECT peek; GetWindowRect(w, &peek);
+        CHECK(peek.right - peek.left == open.right - open.left);
+        CHECK(peek.bottom - peek.top == open.bottom - open.top);
+        // It stays while the pointer is on it, and leaves with it
+        SetCursorPos((peek.left + peek.right) / 2, (peek.top + peek.bottom) / 2);
+        wait0(1200);
+        CHECK(IsWindowVisible(w));
+        SetCursorPos(mid, top.y + 250);
+        wait0(1200);
+        CHECK(!IsWindowVisible(w));
+        // The same button, while peeking, keeps it open for good
+        SetCursorPos(mid, top.y + 2);
+        wait0(400);
+        SendMessageW(w, WM_LBUTTONUP, 0, MAKELPARAM(foldX, r.bottom / 2));
+        SetCursorPos(mid, top.y + 250);
+        wait0(1200);
+        CHECK(IsWindowVisible(w));
+        CHECK(got.size() == before);            // folding and opening send nothing to the PC
+        SetCursorPos(saved.x, saved.y);
         GetClientRect(w, &r);
 
         // Picking another screen shows a loading panel until the new picture arrives
