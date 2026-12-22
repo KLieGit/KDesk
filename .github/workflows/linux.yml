@@ -216,7 +216,7 @@ jobs:
           - image: archlinux:latest
             install: pacman -Syu --noconfirm --quiet xorg-server-xvfb imagemagick xorg-xwininfo mesa libglvnd libxfixes fontconfig alsa-lib ttf-dejavu
           - image: opensuse/tumbleweed
-            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libglvnd libXfixes3 libcom_err2 fontconfig libasound2 dejavu-fonts tar gzip
+            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libglvnd libXfixes3 libcom_err2 libSM6 libICE6 libX11-xcb1 fontconfig libasound2 dejavu-fonts tar gzip
     steps:
       - name: Install what a desktop has
         run: ${{ matrix.install }}
@@ -226,13 +226,13 @@ jobs:
       - name: Open KDesk
         run: |
           chmod +x KDesk-*.AppImage
-          export DISPLAY=:9 HOME=/tmp/home APPIMAGE_EXTRACT_AND_RUN=1
+          export DISPLAY=:9 HOME=/tmp/home APPIMAGE_EXTRACT_AND_RUN=1 QT_DEBUG_PLUGINS=1
           mkdir -p "$HOME"
           Xvfb :9 -screen 0 1280x800x24 & sleep 2
           ./KDesk-*.AppImage > kdesk.log 2>&1 & app=$!
           sleep 15
           import -window root screen.png || true
-          xwininfo -root -tree | grep -i kdesk && kill -0 "$app" || { sed 's/^/::error::/' kdesk.log | tail -10; exit 1; }
+          xwininfo -root -tree | grep -i kdesk && kill -0 "$app" || { grep -iE 'cannot|undefined|not found|fatal|error' kdesk.log | sort -u | head -10 | sed 's/^/::error::/'; exit 1; }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
