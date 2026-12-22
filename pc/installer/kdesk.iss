@@ -1,5 +1,5 @@
 ﻿; KDesk PC installer (Inno Setup). Per user: no administrator rights.
-#define Version "0.4.0"
+#define Version "0.4.1"
 
 [Setup]
 AppId={{B7E4C1D2-6A39-4F0E-9C5B-2D8A71F3E604}
@@ -25,6 +25,8 @@ SolidCompression=yes
 OutputDir=..\build
 OutputBaseFilename=KDesk-PC-Setup-{#Version}
 CloseApplications=yes
+; has Windows refresh the icons it remembers, the shortcut's included
+ChangesAssociations=yes
 
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
