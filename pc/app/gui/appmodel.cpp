@@ -1,4 +1,5 @@
 #include "appmodel.h"
+#include "kdesk/directapp.h"
 
 AppModel::AppModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -49,13 +50,7 @@ Session* AppModel::createSessionForApp(int appIndex)
 
 int AppModel::getDirectLaunchAppIndex()
 {
-    for (int i = 0; i < m_VisibleApps.count(); i++) {
-        if (m_VisibleApps[i].directLaunch) {
-            return i;
-        }
-    }
-
-    return -1;
+    return KDesk::directAppIndex(m_VisibleApps, m_CurrentGameId);
 }
 
 int AppModel::rowCount(const QModelIndex &parent) const

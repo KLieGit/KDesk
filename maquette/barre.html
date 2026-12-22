@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette KDesk PC : la barre</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0b0b0d; color: #f2f3f6; font: 14px 'Segoe UI', system-ui, sans-serif; }
+  button { font: inherit; cursor: pointer; border: 0; color: inherit; background: transparent; }
+  [hidden] { display: none !important; }
+  #remote { position: relative; flex: 1; overflow: hidden; background: linear-gradient(140deg,#20365f,#4d6fa8); }
+  #win { position: absolute; left: 6%; top: 0; width: 88%; height: 84%; background: #f3f4f7; color: #1b1d22; }
+  #tabs { display: flex; gap: 2px; padding: 8px 12px 0; background: #d9dce4; }
+  #tabs span { padding: 9px 22px; }
+  #tabs span:first-child { background: #f3f4f7; border-radius: 8px 8px 0 0; }
+  #what { padding: 90px 40px; font-size: 22px; }
+  #tab, #bar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  /* a thin dark handle with a light rim: seen on white as on black */
+  #tab { width: 48px; height: 7px; padding: 0; border: 1px solid rgba(255,255,255,.75); border-top: 0; border-radius: 0 0 7px 7px; background: rgba(20,21,26,.6); }
+  #tab::after { content: ''; position: absolute; inset: 0 -20px -12px; }  /* easier to hit than it looks */
+  #tab:hover { background: #e0293b; }
+  #bar { display: flex; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 0 0 10px 10px; background: rgba(20,21,26,.9); box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 13px; }
+  #bar button { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
+  #bar button:hover { background: rgba(255,255,255,.14); }
+  #bar button.on { background: #f2f3f6; color: #14161b; font-weight: 700; }
+  #bar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #grip { cursor: grab; touch-action: none; color: #7d818e; }
+  #bar button#close:hover { background: #e0293b; }
+  #bar i { width: 1px; height: 16px; margin: 0 3px; background: #3a3e48; }
+  #wait { position: absolute; left: 50%; top: 45%; transform: translate(-50%,-50%); padding: 16px 28px; border-radius: 30px; background: #15161a; font-weight: 600; }
+  footer { display: flex; flex-wrap: wrap; gap: 24px; padding: 14px 24px; color: #c3c6cf; }
+  footer b { color: #fff; }
+</style>
+</head>
+<body>
+<div id="remote">
+  <div id="win">
+    <div id="tabs"><span>Messagerie</span><span>Factures</span><span>Recherche</span><span>Agenda</span><span>Actualités</span></div>
+    <div id="what">Écran 1 du PC contrôlé</div>
+  </div>
+  <button id="tab" aria-label="Ouvrir la barre KDesk"></button>
+  <div id="bar" hidden>
+    <button id="grip" title="Déplacer" aria-label="Déplacer">⋮⋮</button>
+    <button class="screen on" data-n="1" title="Écran 1">1</button>
+    <button class="screen" data-n="2" title="Écran 2">2</button>
+    <button class="screen" data-n="3" title="Écran 3">3</button>
+    <i></i>
+    <button title="Coller" aria-label="Coller"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H6v16h12V5h-3"/></svg></button>
+    <button title="Plein écran" aria-label="Plein écran"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button id="pin" title="Épingler" aria-label="Épingler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l-1 6 3 4H7l3-4zM12 13v8"/></svg></button>
+    <button id="close" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="wait" hidden></div>
+</div>
+<footer>
+  <span><b>Au repos :</b> un petit trait en haut, rouge au survol.</span>
+  <span><b>Ouvrir :</b> clic, ou survol bref.</span>
+  <span><b>Refermer :</b> la souris s'éloigne.</span>
+  <span><b>Garder ouverte :</b> Épingler.</span>
+  <span><b>Gêne ?</b> Glisse la poignée.</span>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const tab = $('tab'), bar = $('bar'), remote = $('remote');
+let screen = 1, pinned = false, dragging = false, opening, closing, waiting;
+
+function show(open) {
+  clearTimeout(opening); clearTimeout(closing);
+  bar.hidden = !open; tab.hidden = open;
+}
+tab.onclick = () => show(true);
+tab.onmouseenter = () => { opening = setTimeout(() => show(true), 200); };
+tab.onmouseleave = () => clearTimeout(opening);
+bar.onmouseenter = () => clearTimeout(closing);
+bar.onmouseleave = () => { if (!pinned && !dragging) closing = setTimeout(() => show(false), 700); };
+$('pin').onclick = (e) => {
+  pinned = !pinned;
+  e.currentTarget.title = pinned ? 'Désépingler' : 'Épingler';
+  e.currentTarget.classList.toggle('on', pinned);
+};
+for (const b of document.querySelectorAll('.screen')) b.onclick = () => {
+  const n = +b.dataset.n;
+  if (n === screen) return;
+  screen = n;
+  document.querySelectorAll('.screen').forEach((o) => o.classList.toggle('on', o === b));
+  $('what').textContent = 'Écran ' + n + ' du PC contrôlé';
+  remote.style.background = ['linear-gradient(140deg,#20365f,#4d6fa8)', 'linear-gradient(140deg,#1d4440,#5c8c7d)', 'linear-gradient(140deg,#3b2f55,#8a6f9e)'][n - 1];
+  $('wait').textContent = 'Écran ' + n + '…';
+  $('wait').hidden = false;
+  clearTimeout(waiting);
+  waiting = setTimeout(() => { $('wait').hidden = true; }, 900);
+};
+$('grip').onpointerdown = (e) => { dragging = true; e.target.setPointerCapture(e.pointerId); };
+$('grip').onpointerup = () => { dragging = false; };
+$('grip').onpointermove = (e) => {
+  if (!dragging) return;
+  const box = remote.getBoundingClientRect(), half = bar.offsetWidth / 2;
+  // the grip is at the left end of the bar
+  const x = Math.max(half, Math.min(box.width - half, e.clientX - box.left + half - 16));
+  bar.style.left = tab.style.left = x + 'px';
+};
+</script>
+</body>
+</html>

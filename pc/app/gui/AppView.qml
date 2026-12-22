@@ -49,10 +49,11 @@ CenteredGridView {
                 // Start the direct launch app if nothing else is running
                 currentIndex = directLaunchAppIndex
                 currentItem.launchOrResumeSelectedApp(false)
-
-                // Set showGames so we will not loop when the stream ends
-                showGames = true
             }
+
+            // Set showGames so we will not loop when the stream ends. KDesk: even when
+            // nothing was launched, as the app picked by hand will then be the running one.
+            showGames = true
         }
     }
 

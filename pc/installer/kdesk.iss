@@ -1,5 +1,5 @@
 ﻿; KDesk PC installer (Inno Setup). Per user: no administrator rights.
-#define Version "0.3.1"
+#define Version "0.4.0"
 
 [Setup]
 AppId={{B7E4C1D2-6A39-4F0E-9C5B-2D8A71F3E604}
@@ -33,7 +33,7 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"
 
 [Files]
-Source: "..\build\KDesk\*"; DestDir: "{app}"; Excludes: "uninstall.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\KDesk\*"; DestDir: "{app}"; Excludes: "uninstall.ps1,vc_redist.x64.exe,\qmltooling\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; left by the 0.1.0 to 0.2.1 installer

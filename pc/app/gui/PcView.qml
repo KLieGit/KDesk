@@ -325,7 +325,23 @@ CenteredGridView {
                     errorDialog.open()
                 }
                 else if (model.paired) {
-                    // go to game view
+                    // KDesk: straight to the PC's screen. "View All Apps" still shows the list.
+                    var apps = Qt.createQmlObject('import AppModel 1.0; AppModel {}', stackView, '')
+                    apps.initialize(ComputerManager, index, false)
+                    var appIndex = apps.getDirectLaunchAppIndex()
+                    if (appIndex >= 0) {
+                        var segue = Qt.createComponent("StreamSegue.qml").createObject(stackView, {
+                            "appName": model.name,
+                            "session": apps.createSessionForApp(appIndex),
+                            "isResume": apps.getRunningAppId() !== 0
+                        })
+                        apps.destroy()
+                        stackView.push(segue)
+                        return
+                    }
+                    apps.destroy()
+
+                    // No desktop on that PC: go to game view
                     var component = Qt.createComponent("AppView.qml")
                     var appView = component.createObject(stackView, {"computerIndex": index, "objectName": model.name})
                     stackView.push(appView)

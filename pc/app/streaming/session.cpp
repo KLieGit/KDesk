@@ -28,6 +28,7 @@
 #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+#define SDL_CODE_KDESK_ACTION 106
 
 #include <openssl/rand.h>
 
@@ -1371,9 +1372,11 @@ void Session::getWindowDimensions(int& x, int& y,
 
     SDL_Rect usableBounds;
     if (SDL_GetDisplayUsableBounds(displayIndex, &usableBounds) == 0) {
-        // If the stream resolution fits within the usable display area, use it directly
-        if (m_StreamConfig.width <= usableBounds.w &&
-            m_StreamConfig.height <= usableBounds.h) {
+        // If the stream resolution fits within the usable display area, use it directly.
+        // KDesk: strictly, or with a hidden taskbar the window would cover the whole
+        // screen, title bar out of reach, and leaving full screen would change nothing.
+        if (m_StreamConfig.width < usableBounds.w &&
+            m_StreamConfig.height < usableBounds.h) {
             width = m_StreamConfig.width;
             height = m_StreamConfig.height;
         } else {
@@ -1982,8 +1985,14 @@ void Session::exec()
         }
         if (info.info.win.window != screenBarOwner) {
             screenBarOwner = info.info.win.window;
-            screenBar = std::make_unique<KDesk::ScreenBar>(screenBarOwner, [this](KDesk::ScreenBar::Action action) {
-                m_InputHandler->kdeskAction(action);
+            screenBar = std::make_unique<KDesk::ScreenBar>(screenBarOwner, [](KDesk::ScreenBar::Action action) {
+                // We're inside SDL's message pump here: leaving full screen destroys the
+                // video decoder, so it has to wait for the event loop below
+                SDL_Event actionEvent = {};
+                actionEvent.type = SDL_USEREVENT;
+                actionEvent.user.code = SDL_CODE_KDESK_ACTION;
+                actionEvent.user.data1 = (void*)(uintptr_t)action;
+                SDL_PushEvent(&actionEvent);
             });
         }
         else {
@@ -2040,6 +2049,9 @@ void Session::exec()
                 break;
             case SDL_CODE_FLUSH_WINDOW_EVENT_BARRIER:
                 m_FlushingWindowEventsRef--;
+                break;
+            case SDL_CODE_KDESK_ACTION:
+                m_InputHandler->kdeskAction((int)(uintptr_t)event.user.data1);
                 break;
             case SDL_CODE_GAMECONTROLLER_RUMBLE:
                 m_InputHandler->rumble((uint16_t)(uintptr_t)event.user.data1,
@@ -2344,6 +2356,8 @@ void Session::exec()
 DispatchDeferredCleanup:
 #ifdef Q_OS_WIN32
     screenBar.reset();
+    // A second click on Close would otherwise quit KDesk itself once back in the PC list
+    SDL_FlushEvent(SDL_QUIT);
 #endif
 
     // Switch back to synchronous logging mode

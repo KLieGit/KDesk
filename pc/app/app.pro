@@ -167,7 +167,8 @@ macx {
 
 win32 {
     SOURCES += kdesk/screenbar.cpp
-    HEADERS += kdesk/screenbar.h kdesk/screenkeys.h
+    HEADERS += kdesk/screenbar.h kdesk/screenkeys.h kdesk/directapp.h
+    LIBS += -lcomctl32
 }
 
 SOURCES += \
