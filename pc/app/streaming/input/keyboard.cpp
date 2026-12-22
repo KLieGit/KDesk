@@ -1,9 +1,7 @@
 #include "streaming/session.h"
 
-#ifdef Q_OS_WIN32
-#include "kdesk/screenbar.h"
+#include "kdesk/barlayout.h"
 #include "kdesk/screenkeys.h"
-#endif
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -29,30 +27,26 @@
 
 void SdlInputHandler::kdeskAction(int action)
 {
-#ifdef Q_OS_WIN32
     switch (action) {
-    case KDesk::ScreenBar::Paste:
+    case KDesk::BarPaste:
         performSpecialKeyCombo(KeyComboPasteText);
         break;
-    case KDesk::ScreenBar::FullScreen:
+    case KDesk::BarFullScreen:
         performSpecialKeyCombo(KeyComboToggleFullScreen);
         break;
-    case KDesk::ScreenBar::Close:
+    case KDesk::BarClose:
         performSpecialKeyCombo(KeyComboQuit);
         break;
     default:
         // Nothing the user is holding must mix with the shortcut
         raiseAllKeys();
-        for (const KDesk::KeyStep& step : KDesk::screenSwitchKeys(action - KDesk::ScreenBar::Screen1)) {
+        for (const KDesk::KeyStep& step : KDesk::screenSwitchKeys(action - KDesk::BarScreen1)) {
             LiSendKeyboardEvent(short(0x8000 | step.vk),
                                 step.down ? KEY_ACTION_DOWN : KEY_ACTION_UP,
                                 char(step.modifiers));
         }
         break;
     }
-#else
-    Q_UNUSED(action);
-#endif
 }
 
 void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)

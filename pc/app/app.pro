@@ -165,10 +165,17 @@ macx {
     CONFIG += ffmpeg
 }
 
-win32 {
+HEADERS += kdesk/barlayout.h kdesk/screenkeys.h kdesk/directapp.h
+# On Windows the bar is a small window; elsewhere it's drawn over the video.
+# CONFIG+=kdesk-overlay-bar gives the latter on Windows too, to work on it there.
+win32:!kdesk-overlay-bar {
     SOURCES += kdesk/screenbar.cpp
-    HEADERS += kdesk/screenbar.h kdesk/screenkeys.h kdesk/directapp.h
+    HEADERS += kdesk/screenbar.h
     LIBS += -lcomctl32
+} else {
+    DEFINES += KDESK_OVERLAY_BAR
+    SOURCES += kdesk/overlaybar.cpp
+    HEADERS += kdesk/overlaybar.h
 }
 
 SOURCES += \

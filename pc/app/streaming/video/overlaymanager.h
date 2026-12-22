@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QString>
 
 #include "SDL_compat.h"
@@ -10,6 +11,9 @@ namespace Overlay {
 enum OverlayType {
     OverlayDebug,
     OverlayStatusUpdate,
+#ifdef KDESK_OVERLAY_BAR
+    OverlayScreenBar,
+#endif
     OverlayMax
 };
 
@@ -33,6 +37,8 @@ public:
     int getOverlayMaxTextLength();
     void setOverlayTextUpdated(OverlayType type);
     void setOverlayState(OverlayType type, bool enabled);
+    // KDesk: shows a picture (Format_ARGB32) rather than text
+    void setOverlayImage(OverlayType type, const QImage& image);
     SDL_Color getOverlayColor(OverlayType type);
     int getOverlayFontSize(OverlayType type);
     SDL_Surface* getUpdatedOverlaySurface(OverlayType type);

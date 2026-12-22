@@ -3,9 +3,7 @@
 #include "utils.h"
 #include "streaming/session.h"
 
-#ifdef Q_OS_WIN32
-#include "kdesk/screenbar.h"
-#endif
+#include "kdesk/barlayout.h"
 
 #include <h264_stream.h>
 
@@ -2099,12 +2097,10 @@ void FFmpegVideoDecoder::decoderThreadProc()
 
 int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
 {
-#ifdef Q_OS_WIN32
     // The screen bar's loading panel waits for this after a screen change
     if (du->frameType == FRAME_TYPE_IDR) {
         KDesk::noteKeyFrame();
     }
-#endif
 
     PLENTRY entry = du->bufferList;
     int err;

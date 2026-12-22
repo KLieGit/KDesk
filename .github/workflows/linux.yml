@@ -1,0 +1,240 @@
+# KDesk for Linux: one AppImage for every recent x86_64 distribution, then started on several.
+# The build steps are Moonlight's (pc/.github/workflows/build-appimage.yml).
+name: KDesk Linux
+
+on:
+  push:
+    tags: ['pc-v*']
+    branches: ['pc-port']
+    paths: ['pc/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: pc/tests
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -qy qt6-base-dev fonts-dejavu-core
+      - name: Screen bar, choice of the app, screen shortcuts
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p out
+          flags="-std=c++17 -fPIC $(pkg-config --cflags --libs Qt6Gui Qt6Core)"
+          g++ test_overlaybar.cpp ../app/kdesk/overlaybar.cpp -o out/overlaybar $flags && out/overlaybar
+          g++ test_directapp.cpp -o out/directapp $flags && out/directapp
+          g++ -std=c++17 -I../moonlight-common-c/moonlight-common-c/src test_screenkeys.cpp -o out/screenkeys && out/screenkeys
+
+  appimage:
+    name: AppImage
+    # An old enough system: programs run on newer glibc versions, not on older ones
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Version
+        run: echo "CI_VERSION=$(sed -n 's/^#define Version "\(.*\)".*/\1/p' pc/installer/kdesk.iss)" >> "$GITHUB_ENV"
+
+      - name: Setup environment
+        run: |
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-1.4.313-jammy.list https://packages.lunarg.com/vulkan/1.4.313/lunarg-vulkan-1.4.313-jammy.list
+          sudo apt update
+          sudo apt install -y qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+            qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick python3-pip nasm libgbm-dev libdrm-dev libfreetype-dev libasound2-dev \
+            libdbus-1-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libglu1-mesa-dev libibus-1.0-dev libpulse-dev libudev-dev libx11-dev libxcursor-dev \
+            libxext-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev libxss-dev libxt-dev libxv-dev libxxf86vm-dev libxcb-dri3-dev libx11-xcb-dev \
+            libxfixes-dev libxtst-dev wayland-protocols libopus-dev libvdpau-dev libgl-dev libpipewire-0.3-dev liburing-dev vulkan-sdk cmake
+          sudo pip3 install meson
+          mkdir -p dep_root/{bin,include,lib}
+          echo "DEP_ROOT=$PWD/dep_root" >> "${GITHUB_ENV}"
+          echo "$PWD/dep_root/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout SDL3
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/SDL
+          ref: release-3.4.18
+          path: deps/SDL
+
+      - name: Build SDL3
+        working-directory: deps/SDL
+        run: |
+          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
+          cmake --build build -j
+          sudo cmake --install build
+
+      - name: Checkout sdl2-compat
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/sdl2-compat
+          ref: release-2.32.74
+          path: deps/sdl2-compat
+
+      - name: Build sdl2-compat
+        working-directory: deps/sdl2-compat
+        run: |
+          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
+          cmake --build build -j
+          sudo cmake --install build
+
+      - name: Checkout SDL_ttf
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/SDL_ttf
+          ref: a883e490e30fb44a5336ea3dcb990c6982c5216f
+          path: deps/SDL_ttf
+          submodules: 'recursive'
+
+      - name: Build SDL_ttf
+        working-directory: deps/SDL_ttf
+        run: |
+          ./autogen.sh
+          ./configure
+          make -j$(nproc)
+          sudo make install
+
+      - name: Checkout libva
+        uses: actions/checkout@v5
+        with:
+          repository: intel/libva
+          ref: 2.24.1
+          path: deps/libva
+
+      - name: Build libva
+        working-directory: deps/libva
+        run: |
+          ./autogen.sh
+          ./configure --enable-x11=yes --enable-glx=no --enable-drm=no --enable-wayland=no
+          make -j$(nproc)
+          sudo make install
+
+      - name: Checkout libplacebo
+        uses: actions/checkout@v5
+        with:
+          repository: haasn/libplacebo
+          ref: 92b5ac6db79f4d680eb656692f7bf51e9606f42a
+          path: deps/libplacebo
+          submodules: 'recursive'
+
+      - name: Build libplacebo
+        working-directory: deps/libplacebo
+        run: |
+          git apply ../../pc/app/deploy/linux/appimage/*.patch
+          meson setup build -Dvulkan=enabled -Dopengl=disabled -Ddemos=false
+          ninja -C build
+          sudo ninja install -C build
+
+      - name: Build dav1d
+        working-directory: deps
+        env:
+          DAV1D_VER: 1.5.4
+        run: |
+          git clone --branch $DAV1D_VER --depth 1 https://code.videolan.org/videolan/dav1d.git
+          pushd dav1d
+          meson setup build -Ddefault_library=static -Dbuildtype=release -Denable_tools=false -Denable_tests=false
+          ninja -C build
+          sudo ninja install -C build
+          popd
+
+      - name: Checkout FFmpeg
+        uses: actions/checkout@v5
+        with:
+          repository: FFmpeg/FFmpeg
+          ref: n9.0.2
+          path: deps/FFmpeg
+
+      - name: Build FFmpeg
+        working-directory: deps/FFmpeg
+        run: |
+          ./configure --enable-pic --enable-lto --disable-static --enable-shared --disable-all --disable-autodetect \
+            --enable-avcodec --enable-avformat --enable-swscale \
+            --enable-decoder=h264 --enable-decoder=hevc --enable-decoder=av1 \
+            --enable-vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-hwaccel=av1_vaapi \
+            --enable-vdpau --enable-hwaccel=h264_vdpau  --enable-hwaccel=hevc_vdpau --enable-hwaccel=av1_vdpau \
+            --enable-libdrm --enable-vulkan --enable-hwaccel=h264_vulkan --enable-hwaccel=hevc_vulkan --enable-hwaccel=av1_vulkan \
+            --enable-libdav1d --enable-decoder=libdav1d
+          make -j$(nproc)
+          sudo make install
+
+      - name: Install linuxdeploy
+        working-directory: dep_root/bin
+        run: |
+          wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+
+      - name: Build KDesk
+        working-directory: pc
+        run: |
+          sudo ldconfig
+          bash scripts/build-appimage.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+          test "${PIPESTATUS[0]}" = 0
+
+      # Surfaces build errors on the run page, readable without signing in
+      - name: Report errors
+        if: failure()
+        run: grep -hE "error:|undefined reference|failed!" "$RUNNER_TEMP/build.log" | sort -u | head -10 | sed 's/^/::error::/' || true
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: KDesk-Linux
+          path: pc/build/installer-release/KDesk-${{ env.CI_VERSION }}-x86_64.AppImage
+          compression-level: 0
+          if-no-files-found: error
+
+  # Opens KDesk on a virtual screen: its window must still be there after 15 seconds
+  starts:
+    name: Starts on ${{ matrix.image }}
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:22.04
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 fonts-dejavu-core
+          - image: ubuntu:24.04
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2t64 fonts-dejavu-core
+          - image: debian:12
+            install: apt-get update -q && apt-get install -qy xvfb imagemagick x11-utils libgl1 libegl1 libopengl0 libgl1-mesa-dri libfontconfig1 libasound2 fonts-dejavu-core
+          - image: fedora:latest
+            install: dnf install -qy xorg-x11-server-Xvfb ImageMagick xwininfo mesa-libGL mesa-libEGL mesa-dri-drivers libglvnd-opengl fontconfig alsa-lib dejavu-sans-fonts
+          - image: archlinux:latest
+            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb imagemagick xorg-xwininfo mesa libglvnd fontconfig alsa-lib ttf-dejavu
+          - image: opensuse/tumbleweed
+            install: zypper -nq install xorg-x11-server-Xvfb ImageMagick xwininfo Mesa-libGL1 Mesa-libEGL1 Mesa-dri libOpenGL0 fontconfig libasound2 dejavu-fonts tar gzip
+    steps:
+      - name: Install what a desktop has
+        run: ${{ matrix.install }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: KDesk-Linux
+      - name: Open KDesk
+        run: |
+          chmod +x KDesk-*.AppImage
+          export DISPLAY=:9 HOME=/tmp/home APPIMAGE_EXTRACT_AND_RUN=1
+          mkdir -p "$HOME"
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2
+          ./KDesk-*.AppImage > kdesk.log 2>&1 & app=$!
+          sleep 15
+          import -window root screen.png || true
+          xwininfo -root -tree | grep -i kdesk && kill -0 "$app" || { sed 's/^/::error::/' kdesk.log | tail -10; exit 1; }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screen-${{ strategy.job-index }}
+          path: screen.png

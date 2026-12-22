@@ -209,7 +209,7 @@ void EGLRenderer::renderOverlay(Overlay::OverlayType type, int viewportWidth, in
             overlayRect.x = 0;
             overlayRect.y = 0;
         }
-        else if (type == Overlay::OverlayDebug) {
+        else if (type != Overlay::OverlayStatusUpdate) {
             // Top left
             overlayRect.x = 0;
             overlayRect.y = viewportHeight - newSurface->h;

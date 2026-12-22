@@ -1,4 +1,4 @@
-# KDesk PC (Windows)
+# KDesk PC (Windows and Linux)
 
 Moonlight PC ([moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) v6.2.0, its
 submodules copied in) with a KDesk home screen and a screen-switching bar (`app/kdesk/`).
@@ -14,3 +14,9 @@ Needs Visual Studio 2022 Build Tools, Qt 6.11 (msvc2022_64) and, for the install
 4. `installer\make.ps1` builds the setup program. The version is in `installer\kdesk.iss`.
 
 Tests of the screen bar: `tests\run.bat`.
+
+## Linux
+
+`.github/workflows/linux.yml` builds the AppImage on GitHub and starts it on several
+distributions. For users: [LINUX.md](LINUX.md) (in French). There the bar is drawn over the
+video (`app/kdesk/overlaybar.cpp`); `CONFIG+=kdesk-overlay-bar` builds that one on Windows.

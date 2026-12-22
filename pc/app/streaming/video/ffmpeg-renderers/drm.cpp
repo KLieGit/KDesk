@@ -1568,7 +1568,7 @@ void DrmRenderer::notifyOverlayUpdated(Overlay::OverlayType type)
             overlayRect.x = 0;
             overlayRect.y = m_OutputRect.h - newSurface->h;
         }
-        else if (type == Overlay::OverlayDebug) {
+        else if (type != Overlay::OverlayStatusUpdate) {
             // Top left
             overlayRect.x = 0;
             overlayRect.y = 0;

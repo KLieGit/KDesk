@@ -1,11 +1,9 @@
 #pragma once
 #include <functional>
 #include <windows.h>
+#include "barlayout.h"
 
 namespace KDesk {
-
-// Called by the video decoder: a new picture (key frame) has arrived. Any thread.
-void noteKeyFrame();
 
 // Bar at the top of the stream window: screens 1/2/3, paste, full screen, pin, close.
 // At rest it's a thin line that never disappears; the pointer staying on it, or a

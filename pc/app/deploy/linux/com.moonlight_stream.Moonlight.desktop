@@ -1,9 +1,10 @@
 [Desktop Entry]
-Name=Moonlight
-Comment=Stream games and other applications from another PC running Sunshine or GeForce Experience
+Name=KDesk
+Comment=Control another PC running Sunshine
+Comment[fr]=Contrôler un autre PC équipé de Sunshine
 Exec=moonlight
 Icon=moonlight
 Terminal=false
 Type=Application
-Categories=Qt;Game;Network;RemoteAccess;
+Categories=Qt;Network;RemoteAccess;
 Keywords=nvidia;gamestream;stream;sunshine;remote play;

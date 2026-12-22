@@ -32,7 +32,9 @@
 
 #include <openssl/rand.h>
 
-#ifdef Q_OS_WIN32
+#ifdef KDESK_OVERLAY_BAR
+#include "kdesk/overlaybar.h"
+#else
 #include <SDL_syswm.h>
 #include <memory>
 #include "kdesk/screenbar.h"
@@ -1973,8 +1975,34 @@ void Session::exec()
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
 
-#ifdef Q_OS_WIN32
-    // KDesk screen bar. SDL may recreate the native window, which takes the bar with it.
+    // KDesk: the bar's clicks. Leaving full screen destroys the video decoder, so they
+    // wait for the event loop below rather than run inside SDL's message pump.
+    auto queueBarAction = [](int action) {
+        SDL_Event actionEvent = {};
+        actionEvent.type = SDL_USEREVENT;
+        actionEvent.user.code = SDL_CODE_KDESK_ACTION;
+        actionEvent.user.data1 = (void*)(uintptr_t)action;
+        SDL_PushEvent(&actionEvent);
+    };
+
+#ifdef KDESK_OVERLAY_BAR
+    KDesk::OverlayBar screenBar(queueBarAction, SDL_GetTicks());
+    auto updateScreenBar = [&]() {
+        int width, height, x, y;
+        SDL_GetWindowSize(m_Window, &width, &height);
+        screenBar.resize(width, height, SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
+        Uint32 buttons = SDL_GetMouseState(&x, &y);
+        // In relative mode (games) there's no pointer to put on the bar
+        bool inside = SDL_GetMouseFocus() == m_Window && !SDL_GetRelativeMouseMode();
+        screenBar.tick(SDL_GetTicks(), inside, x, y, buttons != 0);
+        m_InputHandler->setPointerOnBar(screenBar.hasPointer());
+        if (screenBar.takeDirty()) {
+            m_OverlayManager.setOverlayImage(Overlay::OverlayScreenBar, screenBar.image());
+        }
+    };
+    const int loopTimeout = 40;   // the bar opens and closes by itself
+#else
+    // SDL may recreate the native window, which takes the bar with it
     std::unique_ptr<KDesk::ScreenBar> screenBar;
     HWND screenBarOwner = nullptr;
     auto placeScreenBar = [&]() {
@@ -1985,24 +2013,20 @@ void Session::exec()
         }
         if (info.info.win.window != screenBarOwner) {
             screenBarOwner = info.info.win.window;
-            screenBar = std::make_unique<KDesk::ScreenBar>(screenBarOwner, [](KDesk::ScreenBar::Action action) {
-                // We're inside SDL's message pump here: leaving full screen destroys the
-                // video decoder, so it has to wait for the event loop below
-                SDL_Event actionEvent = {};
-                actionEvent.type = SDL_USEREVENT;
-                actionEvent.user.code = SDL_CODE_KDESK_ACTION;
-                actionEvent.user.data1 = (void*)(uintptr_t)action;
-                SDL_PushEvent(&actionEvent);
-            });
+            screenBar = std::make_unique<KDesk::ScreenBar>(screenBarOwner, queueBarAction);
         }
         else {
             screenBar->reposition();
         }
     };
     placeScreenBar();
+    const int loopTimeout = 1000;
 #endif
 
     for (;;) {
+#ifdef KDESK_OVERLAY_BAR
+        updateScreenBar();
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2013,7 +2037,7 @@ void Session::exec()
         // NB: This behavior was introduced in SDL 2.0.16, but had a few critical
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
-        if (!SDL_WaitEventTimeout(&event, 1000)) {
+        if (!SDL_WaitEventTimeout(&event, loopTimeout)) {
             presence.runCallbacks();
             continue;
         }
@@ -2103,7 +2127,7 @@ void Session::exec()
                 break;
             }
 
-#ifdef Q_OS_WIN32
+#ifndef KDESK_OVERLAY_BAR
             placeScreenBar();
 #endif
 
@@ -2285,6 +2309,11 @@ void Session::exec()
             // of recreating our decoder at the time the HDR transition happens.
             m_VideoDecoder->setHdrMode(LiGetCurrentHostDisplayHdrMode());
 
+#ifdef KDESK_OVERLAY_BAR
+            // The new renderer hasn't got the bar's picture
+            screenBar.redraw();
+#endif
+
             // After a window resize, we need to reset the pointer lock region
             m_InputHandler->updatePointerRegionLock();
 
@@ -2299,9 +2328,22 @@ void Session::exec()
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP:
             presence.runCallbacks();
+#ifdef KDESK_OVERLAY_BAR
+            if (event.button.which != SDL_TOUCH_MOUSEID && !SDL_GetRelativeMouseMode() &&
+                    screenBar.mouseButton(event.button.x, event.button.y, event.button.button == SDL_BUTTON_LEFT,
+                                          event.button.state == SDL_PRESSED)) {
+                break;
+            }
+#endif
             m_InputHandler->handleMouseButtonEvent(&event.button);
             break;
         case SDL_MOUSEMOTION:
+#ifdef KDESK_OVERLAY_BAR
+            if (event.motion.which != SDL_TOUCH_MOUSEID && !SDL_GetRelativeMouseMode() &&
+                    screenBar.mouseMove(event.motion.x, event.motion.y, event.motion.state != 0)) {
+                break;
+            }
+#endif
             m_InputHandler->handleMouseMotionEvent(&event.motion);
             break;
         case SDL_MOUSEWHEEL:
@@ -2354,11 +2396,11 @@ void Session::exec()
     }
 
 DispatchDeferredCleanup:
-#ifdef Q_OS_WIN32
+#ifndef KDESK_OVERLAY_BAR
     screenBar.reset();
+#endif
     // A second click on Close would otherwise quit KDesk itself once back in the PC list
     SDL_FlushEvent(SDL_QUIT);
-#endif
 
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();

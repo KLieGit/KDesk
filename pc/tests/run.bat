@@ -12,7 +12,15 @@ cl /nologo /EHsc /std:c++17 /utf-8 /DUNICODE /I..\libs\windows\include\x64\SDL2 
 out\test_fullscreen.exe || exit /b 1
 set PATH=D:\Qt\6.11.2\msvc2022_64\bin;%PATH%
 cl /nologo /EHsc /std:c++17 /Zc:__cplusplus /permissive- /MD /ID:\Qt\6.11.2\msvc2022_64\include /ID:\Qt\6.11.2\msvc2022_64\include\QtCore test_directapp.cpp D:\Qt\6.11.2\msvc2022_64\lib\Qt6Core.lib /Fo:out\ /Fe:out\test_directapp.exe || exit /b 1
+set QT_QPA_PLATFORM=offscreen
+set QT_QPA_FONTDIR=C:\Windows\Fonts
+cl /nologo /EHsc /std:c++17 /Zc:__cplusplus /permissive- /utf-8 /MD /ID:\Qt\6.11.2\msvc2022_64\include /ID:\Qt\6.11.2\msvc2022_64\include\QtCore /ID:\Qt\6.11.2\msvc2022_64\include\QtGui test_overlaybar.cpp ..\app\kdesk\overlaybar.cpp D:\Qt\6.11.2\msvc2022_64\lib\Qt6Core.lib D:\Qt\6.11.2\msvc2022_64\lib\Qt6Gui.lib /Fo:out\ /Fe:out\test_overlaybar.exe || exit /b 1
+out\test_overlaybar.exe || exit /b 1
 out\test_directapp.exe || exit /b 1
+set QT_QPA_PLATFORM=offscreen
+set QT_QPA_FONTDIR=C:\Windows\Fonts
+cl /nologo /EHsc /std:c++17 /Zc:__cplusplus /permissive- /utf-8 /MD /ID:\Qt\6.11.2\msvc2022_64\include /ID:\Qt\6.11.2\msvc2022_64\include\QtCore /ID:\Qt\6.11.2\msvc2022_64\include\QtGui test_overlaybar.cpp ..\app\kdesk\overlaybar.cpp D:\Qt\6.11.2\msvc2022_64\lib\Qt6Core.lib D:\Qt\6.11.2\msvc2022_64\lib\Qt6Gui.lib /Fo:out\ /Fe:out\test_overlaybar.exe || exit /b 1
+out\test_overlaybar.exe || exit /b 1
 set QT_QPA_PLATFORM=offscreen
 set QT_FORCE_STDERR_LOGGING=1
 set QT_QUICK_CONTROLS_STYLE=Material

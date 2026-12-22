@@ -118,8 +118,9 @@ void StreamingPreferences::reload()
         recommendedFullScreenMode = WindowMode::WM_FULLSCREEN_DESKTOP;
     }
     else {
-#ifdef Q_OS_WIN32
-        // KDesk: exclusive full screen would hide the screen bar
+#if defined(Q_OS_WIN32) || defined(Q_OS_LINUX)
+        // KDesk: exclusive full screen would hide the screen bar on Windows, and may change
+        // the resolution of the user's screen on Linux
         recommendedFullScreenMode = WindowMode::WM_FULLSCREEN_DESKTOP;
 #else
         recommendedFullScreenMode = WindowMode::WM_FULLSCREEN;

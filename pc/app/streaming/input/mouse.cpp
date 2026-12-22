@@ -26,6 +26,19 @@ void SdlInputHandler::notifyMouseLeave()
     }
 }
 
+void SdlInputHandler::setPointerOnBar(bool onBar)
+{
+    if (onBar == m_PointerOnBar) {
+        return;
+    }
+    m_PointerOnBar = onBar;
+
+    // Over the video, the pointer one sees is the PC's, which the bar covers
+    if (isCaptureActive() && !SDL_GetRelativeMouseMode()) {
+        SDL_ShowCursor(onBar || !m_MouseWasInVideoRegion ? SDL_ENABLE : m_MouseCursorCapturedVisibilityState);
+    }
+}
+
 void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
 {
     int button;

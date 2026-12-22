@@ -106,6 +106,29 @@ void OverlayManager::setOverlayState(OverlayType type, bool enabled)
     }
 }
 
+void OverlayManager::setOverlayImage(OverlayType type, const QImage& image)
+{
+    SDL_assert(image.format() == QImage::Format_ARGB32);
+    if (m_Renderer == nullptr) {
+        return;
+    }
+
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, image.width(), image.height(), 32, SDL_PIXELFORMAT_ARGB8888);
+    if (surface == nullptr) {
+        return;
+    }
+    for (int y = 0; y < image.height(); y++) {
+        memcpy((char*)surface->pixels + y * surface->pitch, image.constScanLine(y), image.width() * 4);
+    }
+
+    m_Overlays[type].enabled = true;
+    SDL_Surface* oldSurface = (SDL_Surface*)SDL_AtomicSetPtr((void**)&m_Overlays[type].surface, surface);
+    m_Renderer->notifyOverlayUpdated(type);
+    if (oldSurface != nullptr) {
+        SDL_FreeSurface(oldSurface);
+    }
+}
+
 SDL_Color OverlayManager::getOverlayColor(OverlayType type)
 {
     return m_Overlays[type].color;

@@ -2,7 +2,6 @@
 #include <windowsx.h>
 #include <commctrl.h>
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 
 namespace KDesk {
@@ -10,29 +9,11 @@ namespace KDesk {
 static const wchar_t* const kClassName = L"KDeskScreenBar";
 static const wchar_t* const kLoadingClass = L"KDeskLoading";
 static const int kLoadingW = 210, kLoadingH = 52;
-static const ULONGLONG kGiveUpMs = 6000;  // e.g. that screen doesn't exist on the PC
-static std::atomic<unsigned> s_KeyFrames{0};
-
-// The other buttons, after ScreenBar::Action
-static const int kGrip = 6, kPin = 7, kButtons = 8;
-// Left edge and width of each button, in the order Screen1..Close, grip, pin
-static const int kLeft[kButtons] = { 24, 54, 84, 123, 153, 213, 4, 183 };
-static const int kWidth[kButtons] = { 28, 28, 28, 28, 28, 28, 18, 28 };
-static const int kSeparator = 117;
-static const int kBarW = 245, kBarH = 34, kPad = 3;
-static const int kLineW = 48, kLineH = 7;
-static const int kNearX = 20, kNearY = 12;   // the line is easier to reach than it looks
-static const ULONGLONG kOpenMs = 200, kCloseMs = 700, kFirstMs = 3000;
 
 static const COLORREF kDark = RGB(20, 21, 26), kLight = RGB(242, 243, 246), kRed = RGB(224, 41, 59);
 
 bool ScreenBar::s_Pinned = false;
 double ScreenBar::s_Position = 0.5;
-
-void noteKeyFrame()
-{
-    s_KeyFrames++;
-}
 
 ScreenBar::ScreenBar(HWND owner, std::function<void(Action)> onAction)
     : m_Owner(owner), m_OnAction(std::move(onAction)), m_Since(GetTickCount64() + kFirstMs)

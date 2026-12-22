@@ -118,8 +118,11 @@ public:
 
     void sendText(QString& string);
 
-    // A click on the KDesk screen bar (KDesk::ScreenBar::Action)
+    // A click on the KDesk screen bar (KDesk::BarButton)
     void kdeskAction(int action);
+
+    // The pointer is on the bar drawn over the video: show it there
+    void setPointerOnBar(bool onBar);
 
     void rumble(uint16_t controllerNumber, uint16_t lowFreqMotor, uint16_t highFreqMotor);
 
@@ -214,6 +217,7 @@ private:
     bool m_SwapFaceButtons;
 
     bool m_NeedsManualCaptureOnLeave;
+    bool m_PointerOnBar = false;
     bool m_MouseWasInVideoRegion;
     bool m_PendingMouseButtonsAllUpOnVideoRegionLeave;
     bool m_PointerRegionLockActive;
