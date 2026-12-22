@@ -1,6 +1,5 @@
 @echo off
-call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
-set PATH=D:\Qt\6.11.2\msvc2022_64\bin;%PATH%
+call "%~dp0env.bat" || exit /b 1
 cd /d "%~dp0.."
 set OUT=build\KDesk
 if not exist %OUT% mkdir %OUT%

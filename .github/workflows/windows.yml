@@ -1,0 +1,93 @@
+# KDesk for Windows: tests, then the installer; a pc-v* tag publishes it
+name: KDesk Windows
+
+on:
+  push:
+    tags: ['pc-v*']
+    branches: ['pc-port']
+    paths: ['pc/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Installer
+    runs-on: windows-2022
+    permissions:
+      contents: write # to publish the release on pc-v* tags
+    defaults:
+      run:
+        shell: cmd
+        working-directory: pc
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^#define Version "\(.*\)".*/\1/p' installer/kdesk.iss)
+          case "$GITHUB_REF" in refs/tags/*) test "$GITHUB_REF_NAME" = "pc-v$version" || { echo "::error::Tag $GITHUB_REF_NAME but version $version"; exit 1; };; esac
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Fetch Moonlight's libraries
+        run: powershell -ExecutionPolicy Bypass -File setup-deps.ps1
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.11.2
+          arch: win64_msvc2022_64
+          cache: true
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Test
+        run: tests\run.bat
+
+      - name: Build
+        run: installer\build.bat > "%RUNNER_TEMP%\build.log" 2>&1
+
+      # Surfaces build errors on the run page, readable without signing in
+      - name: Report errors
+        if: failure()
+        shell: bash
+        run: grep -aE "error |fatal|not found" "$RUNNER_TEMP/build.log" | sort -u | head -10 | sed 's/^/::error::/' || true
+
+      - name: Make the installer
+        run: |
+          call installer\deploy.bat || exit /b 1
+          choco install innosetup -y --no-progress || exit /b 1
+          pwsh -File installer\make.ps1
+
+      # What a user gets: installed, does it start?
+      - name: Install and open it
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\kdesk"
+          Start-Process "build\KDesk-PC-Setup-$env:VERSION.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/DIR=$dir" -Wait
+          $app = Start-Process "$dir\KDesk.exe" -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw "KDesk stopped by itself, code $($app.ExitCode)" }
+          $app.Refresh()
+          "Window: $($app.MainWindowTitle)"
+          Stop-Process $app
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: KDesk-Windows
+          path: pc/build/KDesk-PC-Setup-${{ env.VERSION }}.exe
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/pc-v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "build/KDesk-PC-Setup-$VERSION.exe" --title "KDesk Windows $VERSION" --notes "Installateur pour Windows 10 et 11 (64 bits), sans droits administrateur.
+
+          Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**."

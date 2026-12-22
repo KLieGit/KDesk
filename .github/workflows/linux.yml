@@ -4,7 +4,7 @@ name: KDesk Linux
 
 on:
   push:
-    tags: ['pc-v*']
+    tags: ['linux-v*']
     branches: ['pc-port']
     paths: ['pc/**', '.github/workflows/linux.yml']
   workflow_dispatch:
@@ -238,3 +238,21 @@ jobs:
         with:
           name: screen-${{ strategy.job-index }}
           path: screen.png
+
+  publish:
+    name: Publish release
+    needs: [tests, starts]
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: KDesk-Linux
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test -f "KDesk-${GITHUB_REF_NAME#linux-v}-x86_64.AppImage"
+          gh release create "$GITHUB_REF_NAME" KDesk-*.AppImage --title "KDesk Linux ${GITHUB_REF_NAME#linux-v}" --notes "Un seul fichier pour les distributions 64 bits de 2022 ou plus récentes. [Mode d'emploi](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/pc/LINUX.md)"

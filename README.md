@@ -2,38 +2,49 @@
 
 **English** · [Français](README.fr.md)
 
-Your Windows PC on your phone or tablet, with AnyDesk-style controls.
-KDesk is a personal fork of Moonlight ([iOS](https://github.com/moonlight-stream/moonlight-ios), [Android](https://github.com/moonlight-stream/moonlight-android)).
+Your Windows PC on your phone, tablet or another PC, with AnyDesk-style controls.
+KDesk is a personal fork of Moonlight ([iOS](https://github.com/moonlight-stream/moonlight-ios), [Android](https://github.com/moonlight-stream/moonlight-android), [PC](https://github.com/moonlight-stream/moonlight-qt)).
 
 ## You need
 
 - A PC running [Sunshine](https://github.com/LizardByte/Sunshine)
-- **iPhone or iPad**: iOS 15 or later, [SideStore](https://sidestore.io), and a free GitHub account to download the app
+- **iPhone or iPad**: iOS 15 or later and [SideStore](https://sidestore.io)
 - **Android**: 5.0 or later (the Android version is new and little tested)
+- **Windows**: 10 or 11, 64-bit
 
 ## Install
 
-First, install Sunshine on the PC and create its login.
+First, install Sunshine on the PC to control and create its login.
+Then, everything is on the [**Releases**](../../releases) page.
 
 ### Android
 
-1. On this page, open [**Releases**](../../releases) and download `KDesk.apk`.
+1. Download `KDesk.apk` ("KDesk Android").
 2. Open it on the phone and allow the installation.
 
 ### iPhone and iPad
 
-1. On this page, open **Actions**, the **IPA** workflow, then its latest successful run on the `anydesk` branch.
-2. Download the **KDesk** file at the bottom and unzip it: you get `KDesk.ipa`.
-3. Open `KDesk.ipa` with SideStore.
+1. Download `KDesk.ipa` ("KDesk iPhone").
+2. Open it with SideStore.
+
+### Windows
+
+1. Download `KDesk-PC-Setup-….exe` ("KDesk Windows") and run it.
+2. If Windows says "Windows protected your PC": **More info**, then **Run anyway** (the program isn't signed).
 
 ## Connect
 
 1. Open KDesk on the same network as the PC.
 2. Tap your PC. KDesk shows a PIN.
 3. Type the PIN in Sunshine (`https://localhost:47990`, **PIN** tab).
-4. Tap **Desktop** or any app. Tapping what is already running resumes it; press and hold to quit it.
+4. On a computer, that's it: clicking the PC shows its screen. On a phone, tap **Desktop** or any app. Tapping what is already running resumes it; press and hold to quit it.
 
-## In a session
+## In a session, on a computer
+
+A thin line at the top of the picture opens the bar: screens 1, 2 and 3, paste, full screen, keep the bar open, close.
+Alt+Tab and the Windows key act on the controlled PC. `Ctrl+Alt+Shift+Z` gives the mouse and keyboard back to your computer.
+
+## In a session, on a phone
 
 | Do this | To |
 |---|---|
@@ -59,7 +70,7 @@ The menu labels are in French.
 
 ## Build
 
-GitHub Actions builds both apps, no Mac needed: [iOS](.github/workflows/ci.yml) (unsigned IPA) and [Android](.github/workflows/android.yml) (APK, code in [`android/`](android)).
+GitHub Actions builds every app, no Mac needed: [iOS](.github/workflows/ci.yml) (unsigned IPA), [Android](.github/workflows/android.yml) (APK, code in [`android/`](android)) and [Windows](.github/workflows/windows.yml) (code in [`pc/`](pc/KDESK.md)).
 
 ## License
 

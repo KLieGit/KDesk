@@ -2,38 +2,49 @@
 
 [English](README.md) · **Français**
 
-Votre PC Windows sur votre téléphone ou tablette, avec des commandes façon AnyDesk.
-KDesk est une variante personnelle de Moonlight ([iOS](https://github.com/moonlight-stream/moonlight-ios), [Android](https://github.com/moonlight-stream/moonlight-android)).
+Votre PC Windows sur votre téléphone, votre tablette ou un autre PC, avec des commandes façon AnyDesk.
+KDesk est une variante personnelle de Moonlight ([iOS](https://github.com/moonlight-stream/moonlight-ios), [Android](https://github.com/moonlight-stream/moonlight-android), [PC](https://github.com/moonlight-stream/moonlight-qt)).
 
 ## Il faut
 
 - Un PC avec [Sunshine](https://github.com/LizardByte/Sunshine)
-- **iPhone ou iPad** : iOS 15 ou plus récent, [SideStore](https://sidestore.io), et un compte GitHub gratuit pour télécharger l'application
+- **iPhone ou iPad** : iOS 15 ou plus récent et [SideStore](https://sidestore.io)
 - **Android** : 5.0 ou plus récent (la version Android est neuve et peu essayée)
+- **Windows** : 10 ou 11, 64 bits
 
 ## Installer
 
-D'abord, installez Sunshine sur le PC et créez son identifiant.
+D'abord, installez Sunshine sur le PC à contrôler et créez son identifiant.
+Ensuite, tout se télécharge sur la page [**Releases**](../../releases).
 
 ### Android
 
-1. Sur cette page, ouvrez [**Releases**](../../releases) et téléchargez `KDesk.apk`.
+1. Téléchargez `KDesk.apk` (« KDesk Android »).
 2. Ouvrez-le sur le téléphone et autorisez l'installation.
 
 ### iPhone et iPad
 
-1. Sur cette page, ouvrez **Actions**, le workflow **IPA**, puis sa dernière exécution réussie sur la branche `anydesk`.
-2. Téléchargez le fichier **KDesk** en bas de page et décompressez-le : vous obtenez `KDesk.ipa`.
-3. Ouvrez `KDesk.ipa` avec SideStore.
+1. Téléchargez `KDesk.ipa` (« KDesk iPhone »).
+2. Ouvrez-le avec SideStore.
+
+### Windows
+
+1. Téléchargez `KDesk-PC-Setup-….exe` (« KDesk Windows ») et lancez-le.
+2. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires**, puis **Exécuter quand même** (le programme n'est pas signé).
 
 ## Se connecter
 
 1. Ouvrez KDesk sur le même réseau que le PC.
 2. Touchez votre PC. KDesk affiche un code PIN.
 3. Saisissez ce code dans Sunshine (`https://localhost:47990`, onglet **PIN**).
-4. Touchez **Desktop** ou une application. Toucher ce qui tourne déjà reprend la session ; un appui long permet de quitter.
+4. Sur un ordinateur, c'est fini : cliquer sur le PC affiche son écran. Sur téléphone, touchez **Desktop** ou une application. Toucher ce qui tourne déjà reprend la session ; un appui long permet de quitter.
 
-## Pendant une session
+## Pendant une session, sur ordinateur
+
+Un petit trait en haut de l'image ouvre la barre : écrans 1, 2 et 3, coller, plein écran, garder la barre ouverte, fermer.
+Alt+Tab et la touche Windows agissent sur le PC contrôlé. `Ctrl+Alt+Maj+Z` rend la souris et le clavier à votre ordinateur.
+
+## Pendant une session, sur téléphone
 
 | Geste | Effet |
 |---|---|
@@ -57,7 +68,7 @@ Le menu contient :
 
 ## Compiler
 
-GitHub Actions fabrique les deux applications, sans Mac : [iOS](.github/workflows/ci.yml) (IPA non signé) et [Android](.github/workflows/android.yml) (APK, code dans [`android/`](android)).
+GitHub Actions fabrique toutes les applications, sans Mac : [iOS](.github/workflows/ci.yml) (IPA non signé), [Android](.github/workflows/android.yml) (APK, code dans [`android/`](android)) et [Windows](.github/workflows/windows.yml) (code dans [`pc/`](pc/KDESK.md)).
 
 ## Licence
 
