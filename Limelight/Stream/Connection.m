@@ -45,8 +45,11 @@ static int audioFrameSize;
 
 static VideoDecoderRenderer* renderer;
 
+static CFTimeInterval lastSubmitTime; // when the previous picture arrived
+
 int DrDecoderSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags)
 {
+    lastSubmitTime = 0;
     [renderer setupWithVideoFormat:videoFormat width:width height:height frameRate:redrawRate];
     lastFrameNumber = 0;
     activeVideoFormat = videoFormat;
@@ -131,6 +134,15 @@ void DrStop(void)
 
 int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 {
+    // After a freeze the decoder may have lost the pictures the PC builds on, which shows as green
+    // bands and jumps: start again from a whole picture. The PC sends at least 30 a second.
+    CFTimeInterval arrival = CACurrentMediaTime();
+    BOOL stalled = lastSubmitTime != 0 && arrival - lastSubmitTime > 1.0;
+    lastSubmitTime = arrival;
+    if (stalled && decodeUnit->frameType != FRAME_TYPE_IDR) {
+        return DR_NEED_IDR;
+    }
+    
     int offset = 0;
     int ret;
     unsigned char* data = (unsigned char*) malloc(decodeUnit->fullLength);
